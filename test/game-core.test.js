@@ -281,10 +281,79 @@ test("wrecked boats end the race", () => {
   assert.equal(wrecked.health, 0);
 });
 
+test("activates checkpoints in required order", () => {
+  const first = core.CONFIG.checkpoints[0];
+  const second = core.CONFIG.checkpoints[1];
+  const initial = core.startRace(core.createInitialState());
+
+  assert.equal(core.getCheckpointState(initial, first.id).isRequired, true);
+  assert.equal(core.getCheckpointState(initial, second.id).isRequired, false);
+  assert.equal(
+    core.getCheckpointState(
+      { ...initial, checkpoints: [first.id] },
+      second.id,
+    ).isRequired,
+    true,
+  );
+});
+
+test("awards a checkpoint bonus and prevents skipping", () => {
+  const first = core.CONFIG.checkpoints[0];
+  const second = core.CONFIG.checkpoints[1];
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: first.worldY + 1,
+    x: first.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const activated = core.updateRace(initial, {}, 0.1);
+  const skipped = core.updateRace(
+    {
+      ...core.startRace(core.createInitialState()),
+      worldY: second.worldY + 1,
+      x: second.center,
+      speed: core.CONFIG.baseSpeed,
+    },
+    {},
+    0.1,
+  );
+
+  assert.deepEqual(activated.checkpoints, [first.id]);
+  assert.ok(activated.remaining > core.CONFIG.raceTime - 0.1);
+  assert.equal(skipped.checkpoints.length, 0);
+});
+
+test("invalidates finish without all required checkpoints", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: core.CONFIG.finishWorldY + 1,
+  };
+  const invalid = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(invalid.status, "invalid_finish");
+  assert.equal(invalid.checkpoints.length, 0);
+});
+
+test("finishes only after all checkpoints are complete", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: core.CONFIG.finishWorldY + 1,
+    checkpoints: core.CONFIG.checkpoints.map(
+      (checkpoint) => checkpoint.id,
+    ),
+  };
+  const finished = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(finished.status, "finished");
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),
     worldY: core.CONFIG.finishWorldY + 1,
+    checkpoints: core.CONFIG.checkpoints.map(
+      (checkpoint) => checkpoint.id,
+    ),
   };
   const finished = core.updateRace(almostFinished, {}, 0.1);
 

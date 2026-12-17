@@ -15,6 +15,7 @@
   const gatesElement = document.getElementById("gates");
   const hitsElement = document.getElementById("hits");
   const healthElement = document.getElementById("health");
+  const checkpointsElement = document.getElementById("checkpoints");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -80,7 +81,15 @@
   }
 
   function showRaceResult() {
-    if (state.status === "wrecked") {
+    if (state.status === "invalid_finish") {
+      setOverlay(
+        "CHECKPOINTS REQUIRED",
+        "Finish invalid!",
+        `You reached the finish without all checkpoints. Cleared ${state.checkpoints.length}/${core.CONFIG.checkpoints.length}.`,
+        "Race Again",
+      );
+      statusText.textContent = "Required checkpoints missing";
+    } else if (state.status === "wrecked") {
       setOverlay(
         "BOAT DAMAGED",
         "Boat wrecked!",
@@ -123,8 +132,12 @@
       state.elapsed < state.recoveryUntil
         ? `${state.health}% REC`
         : `${state.health}%`;
+    checkpointsElement.textContent =
+      `${state.checkpoints.length}/${core.CONFIG.checkpoints.length}`;
 
-    if (state.obstacleFeedback) {
+    if (state.checkpointFeedback) {
+      statusText.textContent = state.checkpointFeedback.message;
+    } else if (state.obstacleFeedback) {
       statusText.textContent = state.obstacleFeedback.message;
     } else if (state.gateFeedback) {
       statusText.textContent = state.gateFeedback.message;
@@ -349,6 +362,49 @@
     context.font = "800 18px system-ui";
     context.textAlign = "center";
     context.fillText(label, core.CONFIG.canvasWidth / 2, y - 18);
+  }
+
+  function drawCheckpoints(cameraY, timestamp) {
+    core.CONFIG.checkpoints.forEach((checkpoint, index) => {
+      const y = worldToCanvasY(checkpoint.worldY, cameraY);
+      if (y < -80 || y > core.CONFIG.canvasHeight + 80) {
+        return;
+      }
+
+      const complete = state.checkpoints.includes(checkpoint.id);
+      const required = state.checkpoints.length === index;
+      const pulse = 1 + Math.sin(timestamp * 0.006 + index) * 0.12;
+      context.save();
+      context.translate(checkpoint.center, y);
+      context.scale(pulse, pulse);
+      context.strokeStyle = complete
+        ? "#4ade80"
+        : required
+          ? "#facc15"
+          : "#94a3b8";
+      context.lineWidth = complete ? 6 : 4;
+      context.setLineDash(complete ? [] : [12, 10]);
+      context.beginPath();
+      context.arc(0, 0, core.CONFIG.checkpointRadius, 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = complete
+        ? "rgba(34, 197, 94, 0.16)"
+        : "rgba(250, 204, 21, 0.10)";
+      context.beginPath();
+      context.arc(0, 0, core.CONFIG.checkpointRadius, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#f8fafc";
+      context.font = "900 15px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(
+        complete ? "CLEARED" : `CHECKPOINT ${index + 1}`,
+        0,
+        0,
+      );
+      context.restore();
+    });
   }
 
   function drawObstacleWarning(x, y) {
@@ -689,6 +745,7 @@
     drawCurrentZones(cameraY, timestamp);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
+    drawCheckpoints(cameraY, timestamp);
     drawObstacles(cameraY, timestamp);
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
@@ -717,7 +774,8 @@
       if (
         state.status === "finished" ||
         state.status === "timeout" ||
-        state.status === "wrecked"
+        state.status === "wrecked" ||
+        state.status === "invalid_finish"
       ) {
         showRaceResult();
       }

@@ -38,6 +38,13 @@
     obstacleDamage: 10,
     bankDamage: 8,
     gateDamage: 15,
+    checkpointBonus: 4,
+    checkpointRadius: 58,
+    checkpoints: Object.freeze([
+      Object.freeze({ id: "checkpoint-1", worldY: -1600, center: 480 }),
+      Object.freeze({ id: "checkpoint-2", worldY: -3300, center: 480 }),
+      Object.freeze({ id: "checkpoint-3", worldY: -5100, center: 480 }),
+    ]),
     obstacles: Object.freeze([
       Object.freeze({
         id: "log-1",
@@ -186,6 +193,8 @@
       collisionCooldownUntil: 0,
       recoveryUntil: 0,
       collisionFeedback: null,
+      checkpoints: [],
+      checkpointFeedback: null,
       finishTime: null,
     };
   }
@@ -339,6 +348,28 @@
     );
   }
 
+  function getCheckpointState(state, checkpointId) {
+    const index = CONFIG.checkpoints.findIndex(
+      (checkpoint) => checkpoint.id === checkpointId,
+    );
+    return {
+      index,
+      isRequired:
+        index >= 0 &&
+        state.checkpoints.length === index,
+      isComplete: state.checkpoints.includes(checkpointId),
+    };
+  }
+
+  function isCheckpointReached(checkpoint, boatX, boatWorldY) {
+    const distanceX = boatX - checkpoint.center;
+    const distanceY = boatWorldY - checkpoint.worldY;
+    return (
+      distanceX * distanceX + distanceY * distanceY <=
+      CONFIG.checkpointRadius * CONFIG.checkpointRadius
+    );
+  }
+
   function updateRace(state, input, deltaSeconds) {
     if (state.status !== "racing") {
       return state;
@@ -438,6 +469,34 @@
     ) {
       next.collisionFeedback = null;
     }
+    if (
+      next.checkpointFeedback &&
+      next.elapsed >= next.checkpointFeedback.expiresAt
+    ) {
+      next.checkpointFeedback = null;
+    }
+
+    CONFIG.checkpoints.forEach((checkpoint) => {
+      const checkpointState = getCheckpointState(next, checkpoint.id);
+      if (
+        checkpointState.isComplete ||
+        !checkpointState.isRequired ||
+        !isCheckpointReached(checkpoint, next.x, next.worldY)
+      ) {
+        return;
+      }
+
+      next.checkpoints = [...next.checkpoints, checkpoint.id];
+      next.remaining = Math.min(
+        CONFIG.raceTime,
+        next.remaining + CONFIG.checkpointBonus,
+      );
+      next.checkpointFeedback = {
+        id: checkpoint.id,
+        message: `CHECKPOINT! +${CONFIG.checkpointBonus} SEC`,
+        expiresAt: next.elapsed + 1.4,
+      };
+    });
 
     CONFIG.gates.forEach((gate) => {
       if (
@@ -521,6 +580,13 @@
     }
 
     if (next.worldY <= CONFIG.finishWorldY) {
+      if (next.checkpoints.length < CONFIG.checkpoints.length) {
+        next.worldY = CONFIG.finishWorldY;
+        next.status = "invalid_finish";
+        next.finishTime = next.elapsed;
+        return next;
+      }
+
       next.worldY = CONFIG.finishWorldY;
       next.status = "finished";
       next.finishTime = next.elapsed;
@@ -552,6 +618,8 @@
     isCircleRectCollision,
     applyCollision,
     isGateCollision,
+    getCheckpointState,
+    isCheckpointReached,
     createInitialState,
     startRace,
     updateRace,

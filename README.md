@@ -77,6 +77,19 @@ The collision model now adds:
 - Collision pulse animations
 - Web Audio collision sound effects
 
+## Phase 7: Checkpoints and Race Progress
+
+The race now includes:
+
+- Three ordered required checkpoints
+- Sequential checkpoint activation
+- Skip prevention
+- Checkpoint activation animation
+- Four-second checkpoint time bonuses
+- Checkpoint progress HUD
+- Finish-line validation requiring every checkpoint
+- Invalid-finish feedback
+
 ## Run locally
 
 Serve the repository with any static web server. For example:
