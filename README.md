@@ -182,6 +182,20 @@ The interface now includes:
 - Game instructions screen
 - Animated menu and HUD feedback
 
+## Phase 15: Sound and Visual Effects
+
+The game now includes:
+
+- Procedural boat engine sound
+- Water splash and movement trail effects
+- Collision sound effects
+- Coin and gate activation sounds
+- Background music loop
+- Canvas water particles
+- Speed boost visual trails
+- Screen transitions
+- Victory and defeat animations
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

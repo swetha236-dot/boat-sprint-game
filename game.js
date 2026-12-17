@@ -47,6 +47,14 @@
   let lastFrameTime = 0;
   let animationFrame = 0;
   let audioContext = null;
+  let engineOscillator = null;
+  let engineGain = null;
+  let musicOscillator = null;
+  let musicGain = null;
+  let particles = [];
+  let trailParticles = [];
+  let transitionAlpha = 0;
+  let transitionDirection = 0;
   let personalBest = loadPersonalBest();
   let completedLevels = loadCompletedLevels();
   let selectedLevelId = "level-1";
@@ -182,6 +190,113 @@
   function playCollisionSound() {
     if (!settings.sound) {
       return;
+    }
+
+    function playTone(frequency, duration, type = "sine", volume = 0.08) {
+      if (!settings.sound) {
+        return;
+      }
+      const audio = ensureAudioContext();
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, audio.currentTime);
+      gain.gain.setValueAtTime(volume, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audio.currentTime + duration,
+      );
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+      oscillator.start();
+      oscillator.stop(audio.currentTime + duration);
+    }
+
+    function playSplashSound() {
+      playTone(260, 0.12, "triangle", 0.055);
+    }
+
+    function playCoinSound() {
+      playTone(880, 0.12, "sine", 0.09);
+      window.setTimeout(() => playTone(1320, 0.09, "sine", 0.07), 55);
+    }
+
+    function playGateSound() {
+      playTone(520, 0.16, "square", 0.055);
+    }
+
+    function startEngineSound() {
+      if (!settings.sound || engineOscillator) {
+        return;
+      }
+      const audio = ensureAudioContext();
+      engineOscillator = audio.createOscillator();
+      engineGain = audio.createGain();
+      engineOscillator.type = "sawtooth";
+      engineOscillator.frequency.value = 62;
+      engineGain.gain.value = 0.018;
+      engineOscillator.connect(engineGain);
+      engineGain.connect(audio.destination);
+      engineOscillator.start();
+    }
+
+    function stopEngineSound() {
+      if (!engineOscillator) {
+        return;
+      }
+      engineOscillator.stop();
+      engineOscillator.disconnect();
+      engineGain.disconnect();
+      engineOscillator = null;
+      engineGain = null;
+    }
+
+    function updateEngineSound() {
+      if (!engineOscillator || !engineGain) {
+        return;
+      }
+      const audio = ensureAudioContext();
+      const speedRatio = core.clamp(
+        state.speed / core.CONFIG.powerUpBoostSpeed,
+        0,
+        1,
+      );
+      engineOscillator.frequency.setTargetAtTime(
+        58 + speedRatio * 72,
+        audio.currentTime,
+        0.08,
+      );
+      engineGain.gain.setTargetAtTime(
+        0.012 + speedRatio * 0.038,
+        audio.currentTime,
+        0.08,
+      );
+    }
+
+    function startMusic() {
+      if (!settings.sound || musicOscillator) {
+        return;
+      }
+      const audio = ensureAudioContext();
+      musicOscillator = audio.createOscillator();
+      musicGain = audio.createGain();
+      musicOscillator.type = "triangle";
+      musicOscillator.frequency.value = 110;
+      musicGain.gain.value = 0.012;
+      musicOscillator.connect(musicGain);
+      musicGain.connect(audio.destination);
+      musicOscillator.start();
+    }
+
+    function stopMusic() {
+      if (!musicOscillator) {
+        return;
+      }
+      musicOscillator.stop();
+      musicOscillator.disconnect();
+      musicGain.disconnect();
+      musicOscillator = null;
+      musicGain = null;
     }
     const audio = ensureAudioContext();
     const oscillator = audio.createOscillator();
@@ -343,12 +458,26 @@
     lastFrameTime = performance.now();
     hideOverlay();
     pauseButton.classList.add("visible");
+    transitionDirection = 1;
+    transitionAlpha = 0;
+    startEngineSound();
+    startMusic();
     statusText.textContent = "Race in progress";
     updateHud();
   }
 
   function showRaceResult() {
     pauseButton.classList.remove("visible");
+    stopEngineSound();
+    stopMusic();
+    transitionDirection = -1;
+    transitionAlpha = 1;
+    const gameCard = document.querySelector(".game-card");
+    gameCard.classList.remove("victory-flash", "defeat-shake");
+    void gameCard.offsetWidth;
+    gameCard.classList.add(
+      state.status === "finished" ? "victory-flash" : "defeat-shake",
+    );
 
     if (state.status === "objective_failed") {
       setOverlay(
@@ -454,9 +583,11 @@
     if (speedStatus.active) {
       statuses.push(`BOOST ${speedStatus.remaining.toFixed(1)}s`);
     }
+
     if (resistanceStatus.active) {
       statuses.push(`RESIST ${resistanceStatus.remaining.toFixed(1)}s`);
     }
+
     powerUpStatusElement.textContent =
       statuses.length > 0 ? statuses.join(" · ") : "READY";
 
@@ -470,6 +601,93 @@
       statusText.textContent =
         state.status === "racing" ? "Race in progress" : statusText.textContent;
     }
+
+  }
+
+  function spawnSplashParticle() {
+    const speedRatio = core.clamp(
+      state.speed / core.CONFIG.baseSpeed,
+      0,
+      1.5,
+    );
+    if (speedRatio <= 0.15) {
+      return;
+    }
+
+    particles.push({
+      x: state.x + (Math.random() - 0.5) * 30,
+      y: core.CONFIG.canvasHeight / 2 + 195,
+      vx: (Math.random() - 0.5) * 90,
+      vy: 45 + Math.random() * 90,
+      life: 0.45 + Math.random() * 0.35,
+      size: 2 + Math.random() * 4,
+    });
+  }
+
+  function spawnTrailParticle() {
+    if (state.speed < core.CONFIG.baseSpeed * 0.65) {
+      return;
+    }
+    trailParticles.push({
+      x: state.x + (Math.random() - 0.5) * 24,
+      y: core.CONFIG.canvasHeight / 2 + 205,
+      vx: (Math.random() - 0.5) * 35,
+      vy: 35 + Math.random() * 50,
+      life: 0.55 + Math.random() * 0.3,
+      size: 2 + Math.random() * 3,
+      color:
+        core.getPowerUpStatus(state, "speedBoost", state.elapsed).active
+          ? "#38bdf8"
+          : "#e0f2fe",
+    });
+  }
+
+  function updateParticles(deltaSeconds) {
+    particles = particles.filter((particle) => {
+      particle.life -= deltaSeconds;
+      particle.x += particle.vx * deltaSeconds;
+      particle.y += particle.vy * deltaSeconds;
+      particle.vy += 80 * deltaSeconds;
+      return particle.life > 0;
+    });
+    trailParticles = trailParticles.filter((particle) => {
+      particle.life -= deltaSeconds;
+      particle.x += particle.vx * deltaSeconds;
+      particle.y += particle.vy * deltaSeconds;
+      return particle.life > 0;
+    });
+  }
+
+  function drawParticles() {
+    particles.forEach((particle) => {
+      context.save();
+      context.globalAlpha = core.clamp(particle.life / 0.5, 0, 1);
+      context.fillStyle = "#bae6fd";
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+
+    trailParticles.forEach((particle) => {
+      context.save();
+      context.globalAlpha = core.clamp(particle.life / 0.8, 0, 1);
+      context.fillStyle = particle.color;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+  }
+
+  function drawTransition() {
+    if (transitionDirection === 0) {
+      return;
+    }
+    context.save();
+    context.fillStyle = `rgba(3, 18, 31, ${transitionAlpha})`;
+    context.fillRect(0, 0, core.CONFIG.canvasWidth, core.CONFIG.canvasHeight);
+    context.restore();
   }
 
   function updateInput(key, isPressed) {
@@ -1222,6 +1440,30 @@
     context.restore();
   }
 
+  function drawBoostEffect(timestamp) {
+    const speedStatus = core.getPowerUpStatus(
+      state,
+      "speedBoost",
+      state.elapsed,
+    );
+    if (!speedStatus.active) {
+      return;
+    }
+
+    context.save();
+    context.translate(state.x, core.CONFIG.canvasHeight / 2 + 160);
+    context.strokeStyle = "rgba(56, 189, 248, 0.75)";
+    context.lineWidth = 3;
+    for (let index = 0; index < 5; index += 1) {
+      const offset = ((timestamp * 0.16 + index * 40) % 180);
+      context.beginPath();
+      context.moveTo(-24 + index * 12, 35 + offset);
+      context.lineTo(-24 + index * 12, 65 + offset);
+      context.stroke();
+    }
+    context.restore();
+  }
+
   function drawOpponents(cameraY, timestamp) {
     state.opponents.forEach((opponent, index) => {
       const y = worldToCanvasY(opponent.worldY, cameraY);
@@ -1265,6 +1507,9 @@
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
     drawBoat(timestamp);
+    drawBoostEffect(timestamp);
+    drawParticles();
+    drawTransition();
     drawOpponents(cameraY, timestamp);
     drawGateFeedback(timestamp);
     drawObstacleFeedback();
@@ -1283,9 +1528,27 @@
 
     if (state.status === "racing") {
       const previousHealth = state.health;
+      const previousCoins = Object.keys(state.coinsCollected).length;
+      const previousGates = Object.values(state.gateResults).filter(
+        (result) => result === "success",
+      ).length;
       state = core.updateRace(state, input, deltaSeconds);
+      updateEngineSound();
+      spawnSplashParticle();
+      spawnTrailParticle();
+      updateParticles(deltaSeconds);
       if (state.health < previousHealth) {
         playCollisionSound();
+      }
+      if (Object.keys(state.coinsCollected).length > previousCoins) {
+        playCoinSound();
+      }
+      if (
+        Object.values(state.gateResults).filter(
+          (result) => result === "success",
+        ).length > previousGates
+      ) {
+        playGateSound();
       }
       updateHud();
 
@@ -1297,6 +1560,15 @@
         state.status === "objective_failed"
       ) {
         showRaceResult();
+      }
+
+      if (transitionDirection > 0) {
+        transitionAlpha = Math.max(0, transitionAlpha - deltaSeconds * 2.5);
+        if (transitionAlpha <= 0) {
+          transitionDirection = 0;
+        }
+      } else if (transitionDirection < 0) {
+        transitionAlpha = Math.min(1, transitionAlpha + deltaSeconds * 2.5);
       }
     }
 
