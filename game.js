@@ -217,10 +217,41 @@
     context.fillText(label, core.CONFIG.canvasWidth / 2, y - 18);
   }
 
-  function drawBoat() {
+  function drawWake(timestamp) {
+    const speedRatio = core.clamp(state.speed / core.CONFIG.baseSpeed, 0, 1.5);
+    const wakeLength = 34 + speedRatio * 42;
+    const wakeSwing = state.velocityX * 0.035;
+    const phase = timestamp * 0.006;
+
+    context.save();
+    context.translate(state.x, core.CONFIG.canvasHeight / 2 + 160);
+    context.strokeStyle = `rgba(224, 242, 254, ${0.18 + speedRatio * 0.18})`;
+    context.lineWidth = 3;
+    context.lineCap = "round";
+
+    for (const side of [-1, 1]) {
+      context.beginPath();
+      context.moveTo(side * 17, 28);
+      context.bezierCurveTo(
+        side * (20 + wakeSwing),
+        48,
+        side * (27 + wakeSwing),
+        52 + wakeLength * 0.55,
+        side * (22 + Math.sin(phase) * 5),
+        28 + wakeLength,
+      );
+      context.stroke();
+    }
+
+    context.restore();
+  }
+
+  function drawBoat(timestamp) {
     const x = state.x;
-    const y = core.CONFIG.canvasHeight / 2 + 160;
-    const tilt = state.steering * 0.14;
+    const bob = Math.sin(timestamp * 0.006) * (1.5 + state.speed * 0.003);
+    const y = core.CONFIG.canvasHeight / 2 + 160 + bob;
+    const turnRatio = state.velocityX / core.CONFIG.maxLateralSpeed;
+    const tilt = turnRatio * 0.16 + state.steering * 0.035;
 
     context.save();
     context.translate(x, y);
@@ -261,12 +292,13 @@
     context.restore();
   }
 
-  function draw() {
+  function draw(timestamp) {
     const cameraY = state.worldY - 160;
     drawRiver(cameraY);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
-    drawBoat();
+    drawWake(timestamp);
+    drawBoat(timestamp);
   }
 
   function frame(timestamp) {
@@ -286,7 +318,7 @@
       }
     }
 
-    draw();
+    draw(timestamp);
     animationFrame = requestAnimationFrame(frame);
   }
 
@@ -305,7 +337,7 @@
 
   bindTouchControls();
   updateHud();
-  draw();
+  draw(performance.now());
   animationFrame = requestAnimationFrame(frame);
 
   window.addEventListener("beforeunload", () => {

@@ -15,6 +15,18 @@ The first playable phase includes:
 - A 45-second race timer
 - Basic finish and timeout states
 
+## Phase 2: Improved Boat Physics
+
+The movement model now adds:
+
+- Smooth acceleration, deceleration, and boost response
+- Minimum and maximum speed limits
+- A brake-to-stop control
+- Smooth steering response
+- Lateral inertia and momentum after releasing a turn
+- River-safe hull boundaries
+- Animated boat bobbing and speed-responsive wake trails
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

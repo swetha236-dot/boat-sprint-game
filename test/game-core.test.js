@@ -13,20 +13,58 @@ test("starts a race with a full timer and boat at the start", () => {
   assert.equal(state.x, core.CONFIG.canvasWidth / 2);
 });
 
-test("moves forward and steers within track bounds", () => {
+test("accelerates smoothly and respects the boost speed limit", () => {
   const initial = core.startRace(core.createInitialState());
-  const moved = core.updateRace(initial, { right: true, up: true }, 0.1);
+  let state = initial;
 
-  assert.ok(moved.worldY < initial.worldY);
-  assert.ok(moved.x > initial.x);
-  assert.equal(moved.speed, core.CONFIG.boostSpeed);
+  for (let frame = 0; frame < 100; frame += 1) {
+    state = core.updateRace(state, { up: true }, 0.1);
+  }
 
-  const atRightEdge = core.updateRace(
-    { ...moved, x: core.CONFIG.trackRight },
-    { right: true },
-    1,
-  );
-  assert.equal(atRightEdge.x, core.CONFIG.trackRight);
+  assert.ok(state.speed > initial.speed);
+  assert.ok(state.speed <= core.CONFIG.boostSpeed);
+  assert.equal(state.speed, core.CONFIG.boostSpeed);
+  assert.ok(state.worldY < initial.worldY);
+});
+
+test("uses smooth turning and preserves lateral momentum", () => {
+  const initial = core.startRace(core.createInitialState());
+  const turning = core.updateRace(initial, { right: true }, 0.1);
+
+  assert.ok(turning.steering > 0);
+  assert.ok(turning.steering < 1);
+  assert.ok(turning.velocityX > 0);
+
+  const released = core.updateRace(turning, {}, 0.1);
+  assert.ok(released.steering < turning.steering);
+  assert.ok(released.velocityX > 0);
+  assert.ok(released.x > turning.x);
+});
+
+test("keeps the boat hull inside river boundaries", () => {
+  const initial = core.startRace(core.createInitialState());
+  const nearRightEdge = {
+    ...initial,
+    x: core.CONFIG.trackRight - core.CONFIG.boatRadius - 0.1,
+    velocityX: core.CONFIG.maxLateralSpeed,
+  };
+  const moved = core.updateRace(nearRightEdge, { right: true }, 0.1);
+
+  assert.equal(moved.x, core.CONFIG.trackRight - core.CONFIG.boatRadius);
+  assert.equal(moved.velocityX, 0);
+});
+
+test("brakes smoothly to a complete stop", () => {
+  let state = {
+    ...core.startRace(core.createInitialState()),
+    speed: core.CONFIG.baseSpeed,
+  };
+
+  for (let frame = 0; frame < 100; frame += 1) {
+    state = core.updateRace(state, { down: true }, 0.1);
+  }
+
+  assert.equal(state.speed, core.CONFIG.minSpeed);
 });
 
 test("finishes when the boat reaches the finish world position", () => {

@@ -17,10 +17,19 @@
     startWorldY: 0,
     finishWorldY: -6800,
     raceTime: 45,
+    minSpeed: 0,
     baseSpeed: 220,
     boostSpeed: 300,
-    brakeSpeed: 145,
-    steerSpeed: 270,
+    brakeSpeed: 0,
+    speedAcceleration: 115,
+    speedDeceleration: 90,
+    boostAcceleration: 155,
+    brakeDeceleration: 210,
+    maxLateralSpeed: 230,
+    lateralAcceleration: 470,
+    lateralDeceleration: 285,
+    turnResponse: 7,
+    boatRadius: 28,
   });
 
   function clamp(value, minimum, maximum) {
@@ -34,7 +43,8 @@
       remaining: CONFIG.raceTime,
       worldY: CONFIG.startWorldY,
       x: CONFIG.canvasWidth / 2,
-      speed: CONFIG.baseSpeed,
+      speed: CONFIG.minSpeed,
+      velocityX: 0,
       steering: 0,
       finishTime: null,
     };
@@ -44,6 +54,13 @@
     const next = createInitialState();
     next.status = "racing";
     return next;
+  }
+
+  function moveToward(value, target, maximumDelta) {
+    if (value < target) {
+      return Math.min(value + maximumDelta, target);
+    }
+    return Math.max(value - maximumDelta, target);
   }
 
   function updateRace(state, input, deltaSeconds) {
@@ -58,13 +75,50 @@
     const up = Boolean(input && input.up);
     const down = Boolean(input && input.down);
 
-    next.steering = left === right ? 0 : left ? -1 : 1;
-    next.speed = up ? CONFIG.boostSpeed : down ? CONFIG.brakeSpeed : CONFIG.baseSpeed;
-    next.x = clamp(
-      next.x + next.steering * CONFIG.steerSpeed * dt,
-      CONFIG.trackLeft,
-      CONFIG.trackRight,
+    const targetSteering = left === right ? 0 : left ? -1 : 1;
+    const targetSpeed = up
+      ? CONFIG.boostSpeed
+      : down
+        ? CONFIG.brakeSpeed
+        : CONFIG.baseSpeed;
+    const speedDifference = targetSpeed - next.speed;
+    let speedRate;
+
+    if (speedDifference > 0) {
+      speedRate = up ? CONFIG.boostAcceleration : CONFIG.speedAcceleration;
+    } else if (down) {
+      speedRate = CONFIG.brakeDeceleration;
+    } else {
+      speedRate = CONFIG.speedDeceleration;
+    }
+
+    next.steering = moveToward(
+      next.steering,
+      targetSteering,
+      CONFIG.turnResponse * dt,
     );
+    next.speed = clamp(
+      moveToward(next.speed, targetSpeed, speedRate * dt),
+      CONFIG.minSpeed,
+      CONFIG.boostSpeed,
+    );
+
+    const targetVelocityX = next.steering * CONFIG.maxLateralSpeed;
+    const lateralRate =
+      targetSteering === 0 ? CONFIG.lateralDeceleration : CONFIG.lateralAcceleration;
+    next.velocityX = moveToward(
+      next.velocityX,
+      targetVelocityX,
+      lateralRate * dt,
+    );
+
+    const boundaryLeft = CONFIG.trackLeft + CONFIG.boatRadius;
+    const boundaryRight = CONFIG.trackRight - CONFIG.boatRadius;
+    next.x = clamp(next.x + next.velocityX * dt, boundaryLeft, boundaryRight);
+    if (next.x === boundaryLeft || next.x === boundaryRight) {
+      next.velocityX = 0;
+    }
+
     next.worldY -= next.speed * dt;
     next.elapsed += dt;
     next.remaining = Math.max(0, CONFIG.raceTime - next.elapsed);
@@ -93,6 +147,7 @@
   return {
     CONFIG,
     clamp,
+    moveToward,
     createInitialState,
     startRace,
     updateRace,
