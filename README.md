@@ -90,6 +90,20 @@ The race now includes:
 - Finish-line validation requiring every checkpoint
 - Invalid-finish feedback
 
+## Phase 8: Scoring and Reward System
+
+The race now includes:
+
+- Gate-crossing score awards
+- Collectible reward pickups
+- Distance-based score calculation
+- Remaining-time bonuses
+- Finish bonuses
+- Collision score penalties
+- Final race score calculation
+- Animated score feedback
+- Persistent personal best scores via localStorage
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

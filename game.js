@@ -16,6 +16,8 @@
   const hitsElement = document.getElementById("hits");
   const healthElement = document.getElementById("health");
   const checkpointsElement = document.getElementById("checkpoints");
+  const scoreElement = document.getElementById("score");
+  const personalBestElement = document.getElementById("personal-best");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -30,6 +32,25 @@
   let lastFrameTime = 0;
   let animationFrame = 0;
   let audioContext = null;
+  let personalBest = loadPersonalBest();
+
+  function loadPersonalBest() {
+    try {
+      const stored = Number(window.localStorage.getItem("boatSprintPersonalBest"));
+      return Number.isFinite(stored) && stored > 0 ? stored : 0;
+    } catch (error) {
+      console.warn("Could not read Boat Sprint personal best.", error);
+      return 0;
+    }
+  }
+
+  function savePersonalBest(score) {
+    try {
+      window.localStorage.setItem("boatSprintPersonalBest", String(score));
+    } catch (error) {
+      console.warn("Could not save Boat Sprint personal best.", error);
+    }
+  }
 
   function ensureAudioContext() {
     if (!audioContext) {
@@ -98,10 +119,14 @@
       );
       statusText.textContent = "Boat wrecked";
     } else if (state.status === "finished") {
+      if (state.finalScore > personalBest) {
+        personalBest = state.finalScore;
+        savePersonalBest(personalBest);
+      }
       setOverlay(
         "FINISH LINE",
         "Race complete!",
-        `You reached the finish in ${core.formatTime(state.finishTime)} seconds.`,
+        `You reached the finish in ${core.formatTime(state.finishTime)} seconds. Final score: ${state.finalScore.toLocaleString()}.`,
         "Race Again",
       );
       statusText.textContent = "Race complete";
@@ -134,6 +159,8 @@
         : `${state.health}%`;
     checkpointsElement.textContent =
       `${state.checkpoints.length}/${core.CONFIG.checkpoints.length}`;
+    scoreElement.textContent = core.calculateFinalScore(state).toLocaleString();
+    personalBestElement.textContent = personalBest.toLocaleString();
 
     if (state.checkpointFeedback) {
       statusText.textContent = state.checkpointFeedback.message;
@@ -405,6 +432,60 @@
       );
       context.restore();
     });
+  }
+
+  function drawRewards(cameraY, timestamp) {
+    core.CONFIG.rewards.forEach((reward) => {
+      if (state.rewardsCollected[reward.id]) {
+        return;
+      }
+
+      const y = worldToCanvasY(reward.worldY, cameraY);
+      if (y < -60 || y > core.CONFIG.canvasHeight + 60) {
+        return;
+      }
+
+      const pulse = 1 + Math.sin(timestamp * 0.008 + reward.worldY) * 0.16;
+      context.save();
+      context.translate(reward.center, y);
+      context.scale(pulse, pulse);
+      context.shadowColor = "#facc15";
+      context.shadowBlur = 18;
+      context.fillStyle = "#facc15";
+      context.beginPath();
+      context.arc(0, 0, reward.radius, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "#713f12";
+      context.font = "900 18px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("★", 0, 1);
+      context.restore();
+    });
+  }
+
+  function drawScoreFeedback() {
+    const feedback = state.scoreFeedback;
+    if (!feedback) {
+      return;
+    }
+
+    const remaining = feedback.expiresAt - state.elapsed;
+    const alpha = core.clamp(remaining / 0.35, 0, 1);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle =
+      feedback.message.includes("-") ? "#fb7185" : "#4ade80";
+    context.font = "900 22px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(
+      feedback.message,
+      state.x,
+      core.CONFIG.canvasHeight / 2 + 95,
+    );
+    context.restore();
   }
 
   function drawObstacleWarning(x, y) {
@@ -746,6 +827,7 @@
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
     drawCheckpoints(cameraY, timestamp);
+    drawRewards(cameraY, timestamp);
     drawObstacles(cameraY, timestamp);
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
@@ -753,6 +835,7 @@
     drawGateFeedback(timestamp);
     drawObstacleFeedback();
     drawCollisionEffect(timestamp);
+    drawScoreFeedback();
   }
 
   function frame(timestamp) {

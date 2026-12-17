@@ -347,6 +347,86 @@ test("finishes only after all checkpoints are complete", () => {
   assert.equal(finished.status, "finished");
 });
 
+test("awards gate and reward points", () => {
+  const gate = core.CONFIG.gates[0];
+  const reward = core.CONFIG.rewards[0];
+  const gateOpening = core.getGateOpening(gate, 0.1);
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: gate.worldY + 1,
+    x: gateOpening.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const gateResult = core.updateRace(initial, {}, 0.1);
+  const rewardResult = core.updateRace(
+    {
+      ...gateResult,
+      worldY: reward.worldY + 1,
+      x: reward.center,
+    },
+    {},
+    0.1,
+  );
+
+  assert.equal(gateResult.score, core.CONFIG.gatePoints);
+  assert.equal(rewardResult.score, core.CONFIG.gatePoints + core.CONFIG.rewardPoints);
+  assert.equal(rewardResult.rewardsCollected[reward.id], true);
+});
+
+test("applies collision score penalties once", () => {
+  const log = core.CONFIG.obstacles.find(
+    (obstacle) => obstacle.id === "log-1",
+  );
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: log.worldY + 1,
+    x: log.center,
+    speed: core.CONFIG.baseSpeed,
+    score: 500,
+  };
+  const hit = core.updateRace(initial, {}, 0.1);
+  const repeat = core.updateRace(hit, {}, 0.1);
+
+  assert.equal(hit.score, 500 - core.CONFIG.collisionScorePenalty);
+  assert.equal(repeat.score, hit.score);
+});
+
+test("applies collision score penalties to bank and gate impacts", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    score: 500,
+  };
+  const bankHit = core.applyCollision(initial, "riverbank", 8, 0);
+  const gateHit = core.applyCollision(
+    { ...initial, collisionCooldownUntil: 0, recoveryUntil: 0 },
+    "gate-1",
+    15,
+    0,
+  );
+
+  assert.equal(bankHit.score, 500 - core.CONFIG.collisionScorePenalty);
+  assert.equal(gateHit.score, 500 - core.CONFIG.collisionScorePenalty);
+});
+
+test("calculates distance, time, and finish final score", () => {
+  const state = {
+    ...core.startRace(core.createInitialState()),
+    status: "finished",
+    worldY: core.CONFIG.finishWorldY,
+    remaining: 10,
+    score: 500,
+  };
+  const finalScore = core.calculateFinalScore(state);
+
+  assert.equal(
+    finalScore,
+    500 +
+      100 * core.CONFIG.distancePointsPerPercent +
+      10 * core.CONFIG.timeBonusPerSecond +
+      core.CONFIG.finishBonus,
+  );
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),

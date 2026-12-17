@@ -40,6 +40,19 @@
     gateDamage: 15,
     checkpointBonus: 4,
     checkpointRadius: 58,
+    gatePoints: 250,
+    rewardPoints: 100,
+    collisionScorePenalty: 150,
+    distancePointsPerPercent: 10,
+    timeBonusPerSecond: 30,
+    finishBonus: 1000,
+    rewards: Object.freeze([
+      Object.freeze({ id: "reward-1", worldY: -780, center: 560, radius: 20 }),
+      Object.freeze({ id: "reward-2", worldY: -1850, center: 380, radius: 20 }),
+      Object.freeze({ id: "reward-3", worldY: -3650, center: 610, radius: 20 }),
+      Object.freeze({ id: "reward-4", worldY: -4750, center: 410, radius: 20 }),
+      Object.freeze({ id: "reward-5", worldY: -5950, center: 550, radius: 20 }),
+    ]),
     checkpoints: Object.freeze([
       Object.freeze({ id: "checkpoint-1", worldY: -1600, center: 480 }),
       Object.freeze({ id: "checkpoint-2", worldY: -3300, center: 480 }),
@@ -195,6 +208,10 @@
       collisionFeedback: null,
       checkpoints: [],
       checkpointFeedback: null,
+      score: 0,
+      finalScore: 0,
+      scoreFeedback: null,
+      rewardsCollected: {},
       finishTime: null,
     };
   }
@@ -304,10 +321,18 @@
       collisionCooldownUntil: now + CONFIG.collisionCooldown,
       recoveryUntil: now + CONFIG.recoveryDuration,
       speed: Math.min(state.speed, CONFIG.collisionSpeed),
+      score: Math.max(
+        0,
+        (state.score || 0) - CONFIG.collisionScorePenalty,
+      ),
       collisionFeedback: {
         source,
         damage,
         expiresAt: now + 0.7,
+      },
+      scoreFeedback: {
+        message: `COLLISION -${CONFIG.collisionScorePenalty}`,
+        expiresAt: now + 1.2,
       },
     };
 
@@ -367,6 +392,31 @@
     return (
       distanceX * distanceX + distanceY * distanceY <=
       CONFIG.checkpointRadius * CONFIG.checkpointRadius
+    );
+  }
+
+  function isRewardCollected(reward, boatX, boatWorldY) {
+    const distanceX = boatX - reward.center;
+    const distanceY = boatWorldY - reward.worldY;
+    const collectDistance = reward.radius + CONFIG.boatRadius;
+    return (
+      distanceX * distanceX + distanceY * distanceY <=
+      collectDistance * collectDistance
+    );
+  }
+
+  function calculateFinalScore(state) {
+    const distanceScore =
+      Math.floor(getProgress(state) * 100) *
+      CONFIG.distancePointsPerPercent;
+    const timeScore =
+      state.status === "finished"
+        ? Math.floor(state.remaining * CONFIG.timeBonusPerSecond)
+        : 0;
+    const finishScore = state.status === "finished" ? CONFIG.finishBonus : 0;
+    return Math.max(
+      0,
+      state.score + distanceScore + timeScore + finishScore,
     );
   }
 
@@ -475,6 +525,12 @@
     ) {
       next.checkpointFeedback = null;
     }
+    if (
+      next.scoreFeedback &&
+      next.elapsed >= next.scoreFeedback.expiresAt
+    ) {
+      next.scoreFeedback = null;
+    }
 
     CONFIG.checkpoints.forEach((checkpoint) => {
       const checkpointState = getCheckpointState(next, checkpoint.id);
@@ -540,6 +596,12 @@
           next.elapsed,
         );
         Object.assign(next, gateCollision);
+      } else {
+        next.score += CONFIG.gatePoints;
+        next.scoreFeedback = {
+          message: `GATE +${CONFIG.gatePoints}`,
+          expiresAt: next.elapsed + 1.2,
+        };
       }
     });
 
@@ -575,6 +637,25 @@
       Object.assign(next, obstacleCollision);
     });
 
+    CONFIG.rewards.forEach((reward) => {
+      if (
+        next.rewardsCollected[reward.id] ||
+        !isRewardCollected(reward, next.x, next.worldY)
+      ) {
+        return;
+      }
+
+      next.rewardsCollected = {
+        ...next.rewardsCollected,
+        [reward.id]: true,
+      };
+      next.score += CONFIG.rewardPoints;
+      next.scoreFeedback = {
+        message: `REWARD +${CONFIG.rewardPoints}`,
+        expiresAt: next.elapsed + 1.2,
+      };
+    });
+
     if (next.status === "wrecked") {
       return next;
     }
@@ -590,6 +671,7 @@
       next.worldY = CONFIG.finishWorldY;
       next.status = "finished";
       next.finishTime = next.elapsed;
+      next.finalScore = calculateFinalScore(next);
     } else if (next.remaining <= 0) {
       next.remaining = 0;
       next.status = "timeout";
@@ -620,6 +702,8 @@
     isGateCollision,
     getCheckpointState,
     isCheckpointReached,
+    isRewardCollected,
+    calculateFinalScore,
     createInitialState,
     startRace,
     updateRace,
