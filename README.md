@@ -169,6 +169,19 @@ The race now includes:
 - Mode-specific timers and objectives
 - Mode selection interface
 
+## Phase 14: Main Menu and Complete UI Enhancement
+
+The interface now includes:
+
+- A polished animated main menu and game logo
+- Level, boat, and game-mode selection
+- Enhanced responsive in-game HUD
+- Pause/resume menu
+- Persistent settings menu
+- High-score screen
+- Game instructions screen
+- Animated menu and HUD feedback
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

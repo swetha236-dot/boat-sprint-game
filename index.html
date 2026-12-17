@@ -13,7 +13,7 @@
         <header class="game-header">
           <div>
             <p class="eyebrow">RIVER RACE</p>
-            <h1>Boat Sprint</h1>
+            <h1 class="game-logo"><span class="game-logo-mark">⛵</span> Boat Sprint</h1>
           </div>
           <div class="hud" aria-live="polite">
             <div class="hud-item">
@@ -70,7 +70,7 @@
 
           <div id="game-overlay" class="game-overlay">
             <div class="overlay-panel">
-              <p id="overlay-kicker" class="eyebrow">PHASE 13</p>
+              <p id="overlay-kicker" class="eyebrow">PHASE 14</p>
               <h2 id="overlay-title">Ready to race?</h2>
               <p id="overlay-text">Guide your boat down the river and reach the finish line before time runs out.</p>
               <div id="level-selector" class="level-selector" aria-label="Race level selection">
@@ -95,7 +95,12 @@
                 <button type="button" data-boat="drifter">Precision Drifter</button>
                 <button type="button" data-boat="legend">Legend Hull</button>
               </div>
-              <button id="start-button" type="button">Start Race</button>
+              <div class="menu-actions">
+                <button id="start-button" type="button">Start Race</button>
+                <button id="instructions-button" type="button">How to Play</button>
+                <button id="high-score-button" type="button">High Scores</button>
+                <button id="settings-button" type="button">Settings</button>
+              </div>
               <div class="control-hint">
                 <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
                 <span><kbd>W</kbd> Boost</span>
@@ -120,6 +125,17 @@
           <span>Arrow keys or WASD</span>
           <span id="status-text">Press Start Race to begin</span>
         </footer>
+
+        <div id="menu-panel" class="menu-panel hidden" aria-live="polite">
+          <div class="menu-panel-card">
+            <p id="menu-panel-kicker" class="eyebrow">BOAT SPRINT</p>
+            <h2 id="menu-panel-title">Game Menu</h2>
+            <div id="menu-panel-content"></div>
+            <button id="menu-panel-close" type="button">Close</button>
+          </div>
+        </div>
+
+        <button id="pause-button" class="pause-button" type="button" aria-label="Pause game">Ⅱ</button>
       </section>
     </main>
 

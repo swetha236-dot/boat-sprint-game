@@ -9,6 +9,15 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayText = document.getElementById("overlay-text");
   const startButton = document.getElementById("start-button");
+  const instructionsButton = document.getElementById("instructions-button");
+  const highScoreButton = document.getElementById("high-score-button");
+  const settingsButton = document.getElementById("settings-button");
+  const menuPanel = document.getElementById("menu-panel");
+  const menuPanelKicker = document.getElementById("menu-panel-kicker");
+  const menuPanelTitle = document.getElementById("menu-panel-title");
+  const menuPanelContent = document.getElementById("menu-panel-content");
+  const menuPanelClose = document.getElementById("menu-panel-close");
+  const pauseButton = document.getElementById("pause-button");
   const timerElement = document.getElementById("timer");
   const distanceElement = document.getElementById("distance");
   const currentElement = document.getElementById("current");
@@ -43,6 +52,34 @@
   let selectedLevelId = "level-1";
   let selectedBoatId = "sprinter";
   let selectedModeId = "normal";
+  let settings = loadSettings();
+
+  function loadSettings() {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("boatSprintSettings") || "{}",
+      );
+      return {
+        sound: stored.sound !== false,
+        reducedMotion: stored.reducedMotion === true,
+        hudScale: stored.hudScale === "compact" ? "compact" : "full",
+      };
+    } catch (error) {
+      console.warn("Could not read Boat Sprint settings.", error);
+      return { sound: true, reducedMotion: false, hudScale: "full" };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      window.localStorage.setItem(
+        "boatSprintSettings",
+        JSON.stringify(settings),
+      );
+    } catch (error) {
+      console.warn("Could not save Boat Sprint settings.", error);
+    }
+  }
 
   function loadCompletedLevels() {
     try {
@@ -143,6 +180,9 @@
   }
 
   function playCollisionSound() {
+    if (!settings.sound) {
+      return;
+    }
     const audio = ensureAudioContext();
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
@@ -175,6 +215,123 @@
     overlay.classList.add("hidden");
   }
 
+  function showMenuPanel(kicker, title, content) {
+    menuPanelKicker.textContent = kicker;
+    menuPanelTitle.textContent = title;
+    menuPanelContent.innerHTML = content;
+    menuPanel.classList.remove("hidden");
+  }
+
+  function hideMenuPanel() {
+    menuPanel.classList.add("hidden");
+  }
+
+  function showInstructions() {
+    showMenuPanel(
+      "GAME GUIDE",
+      "How to Play",
+      `
+        <ul>
+          <li>Steer with WASD or arrow keys; touch controls appear on mobile.</li>
+          <li>Use W/Up to boost and S/Down to brake.</li>
+          <li>Clear gates, checkpoints, and collectibles to earn points.</li>
+          <li>Avoid obstacles and riverbanks to preserve health.</li>
+          <li>Complete the selected level objective before the finish.</li>
+        </ul>
+      `,
+    );
+  }
+
+  function showHighScores() {
+    showMenuPanel(
+      "PERSONAL RECORD",
+      "High Scores",
+      `
+        <div class="setting-row">
+          <span>Personal Best</span>
+          <strong>${personalBest.toLocaleString()}</strong>
+        </div>
+        <div class="setting-row">
+          <span>Completed Levels</span>
+          <strong>${completedLevels.length}/5</strong>
+        </div>
+      `,
+    );
+  }
+
+  function showSettings() {
+    showMenuPanel(
+      "PREFERENCES",
+      "Settings",
+      `
+        <label class="setting-row">
+          <span>Sound Effects</span>
+          <input id="setting-sound" type="checkbox" ${settings.sound ? "checked" : ""}>
+        </label>
+        <label class="setting-row">
+          <span>Reduced Motion</span>
+          <input id="setting-motion" type="checkbox" ${settings.reducedMotion ? "checked" : ""}>
+        </label>
+        <label class="setting-row">
+          <span>Compact HUD</span>
+          <input id="setting-hud" type="checkbox" ${settings.hudScale === "compact" ? "checked" : ""}>
+        </label>
+      `,
+    );
+
+    document.getElementById("setting-sound").addEventListener("change", (event) => {
+      settings.sound = event.target.checked;
+      saveSettings();
+    });
+    document.getElementById("setting-motion").addEventListener("change", (event) => {
+      settings.reducedMotion = event.target.checked;
+      document.body.classList.toggle("reduced-motion", settings.reducedMotion);
+      saveSettings();
+    });
+    document.getElementById("setting-hud").addEventListener("change", (event) => {
+      settings.hudScale = event.target.checked ? "compact" : "full";
+      document.body.classList.toggle("compact-hud", settings.hudScale === "compact");
+      saveSettings();
+    });
+  }
+
+  function pauseRace() {
+    if (state.status !== "racing") {
+      return;
+    }
+    state.status = "paused";
+    showMenuPanel(
+      "RACE PAUSED",
+      "Paused",
+      `<p>Take a breather. The river will wait for you.</p>
+       <button id="resume-button" type="button">Resume Race</button>
+       <button id="menu-button" type="button">Main Menu</button>`,
+    );
+    document.getElementById("resume-button").addEventListener("click", () => {
+      state.status = "racing";
+      hideMenuPanel();
+      lastFrameTime = performance.now();
+    });
+    document.getElementById("menu-button").addEventListener("click", () => {
+      state.status = "ready";
+      hideMenuPanel();
+      pauseButton.classList.remove("visible");
+      overlay.classList.remove("hidden");
+      updateLevelSelector();
+      updateModeSelector();
+      updateBoatSelector();
+    });
+  }
+
+  function resumeRace() {
+    if (state.status !== "paused") {
+      return;
+    }
+    state.status = "racing";
+    hideMenuPanel();
+    lastFrameTime = performance.now();
+  }
+
   function startRace() {
     ensureAudioContext();
     state = core.startRace(
@@ -185,11 +342,14 @@
     );
     lastFrameTime = performance.now();
     hideOverlay();
+    pauseButton.classList.add("visible");
     statusText.textContent = "Race in progress";
     updateHud();
   }
 
   function showRaceResult() {
+    pauseButton.classList.remove("visible");
+
     if (state.status === "objective_failed") {
       setOverlay(
         "OBJECTIVE NOT COMPLETE",
@@ -250,6 +410,10 @@
     const level = getActiveLevel();
     const mode = core.getMode(state.modeId);
     timerElement.textContent = core.formatTime(state.remaining);
+    timerElement.parentElement.classList.toggle(
+      "urgent",
+      state.remaining < 10,
+    );
     distanceElement.textContent = `${Math.round(core.getProgress(state) * 100)}%`;
     const current = core.getCurrentAt(state.worldY, state.levelId);
     currentElement.textContent = current
@@ -332,6 +496,16 @@
   }
 
   function handleKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (state.status === "racing") {
+        pauseRace();
+      } else if (state.status === "paused") {
+        resumeRace();
+      }
+      return;
+    }
+
     if (event.key === "Enter" || event.key === " ") {
       if (state.status !== "racing") {
         event.preventDefault();
@@ -1131,6 +1305,17 @@
   }
 
   startButton.addEventListener("click", startRace);
+  instructionsButton.addEventListener("click", showInstructions);
+  highScoreButton.addEventListener("click", showHighScores);
+  settingsButton.addEventListener("click", showSettings);
+  menuPanelClose.addEventListener("click", () => {
+    if (state.status === "paused") {
+      resumeRace();
+    } else {
+      hideMenuPanel();
+    }
+  });
+  pauseButton.addEventListener("click", pauseRace);
   levelButtons.forEach((button) => {
     button.addEventListener("click", () => {
       if (button.disabled) {
@@ -1169,6 +1354,11 @@
   });
 
   bindTouchControls();
+  document.body.classList.toggle("reduced-motion", settings.reducedMotion);
+  document.body.classList.toggle(
+    "compact-hud",
+    settings.hudScale === "compact",
+  );
   updateLevelSelector();
   updateModeSelector();
   updateBoatSelector();
