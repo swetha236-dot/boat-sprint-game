@@ -340,6 +340,55 @@
     }),
   ]);
 
+  const GAME_MODES = Object.freeze([
+    Object.freeze({
+      id: "normal",
+      name: "Normal Race",
+      description: "Race opponents and complete all checkpoints.",
+      opponentCount: 3,
+      timeBonus: 0,
+      requiresCheckpoints: true,
+      objective: "Complete the race and all checkpoints",
+    }),
+    Object.freeze({
+      id: "time-trial",
+      name: "Time Trial",
+      description: "Finish as quickly as possible without rivals.",
+      opponentCount: 0,
+      timeBonus: -5,
+      requiresCheckpoints: false,
+      objective: "Finish the track in the shortest time",
+    }),
+    Object.freeze({
+      id: "checkpoint-challenge",
+      name: "Checkpoint Challenge",
+      description: "Clear every checkpoint with a longer timer.",
+      opponentCount: 0,
+      timeBonus: 10,
+      requiresCheckpoints: true,
+      objective: "Clear every checkpoint",
+    }),
+    Object.freeze({
+      id: "coin-collection",
+      name: "Coin Collection",
+      description: "Collect six coins before crossing the finish.",
+      opponentCount: 0,
+      timeBonus: 5,
+      requiresCheckpoints: false,
+      targetCoins: 6,
+      objective: "Collect 6 coins and finish",
+    }),
+    Object.freeze({
+      id: "survival",
+      name: "Survival",
+      description: "Reach the finish while keeping the boat alive.",
+      opponentCount: 0,
+      timeBonus: 10,
+      requiresCheckpoints: false,
+      objective: "Survive to the finish",
+    }),
+  ]);
+
   function createGate(id, worldY, center, amplitude, speed, phase, width) {
     return Object.freeze({
       id,
@@ -573,7 +622,25 @@
     );
   }
 
-  function isObjectiveComplete(state, level) {
+  function getMode(modeId) {
+    return GAME_MODES.find((mode) => mode.id === modeId) || GAME_MODES[0];
+  }
+
+  function isObjectiveComplete(state, level, modeId) {
+    const mode = getMode(modeId || state.modeId);
+    if (mode.id === "time-trial") {
+      return true;
+    }
+    if (mode.id === "checkpoint-challenge") {
+      return state.checkpoints.length >= level.checkpoints.length;
+    }
+    if (mode.id === "coin-collection") {
+      return Object.keys(state.coinsCollected).length >= mode.targetCoins;
+    }
+    if (mode.id === "survival") {
+      return state.health > 0;
+    }
+
     const objective = level.objective;
     const clearedGates = Object.values(state.gateResults).filter(
       (result) => result === "success",
@@ -606,13 +673,14 @@
     return Math.min(maximum, Math.max(minimum, value));
   }
 
-  function createInitialState(levelId, boatId) {
+  function createInitialState(levelId, boatId, modeId) {
     const level = getLevel(levelId);
     const boat = getBoat(boatId);
+    const mode = getMode(modeId);
     return {
       status: "ready",
       elapsed: 0,
-      remaining: level.raceTime,
+      remaining: Math.max(0, level.raceTime + mode.timeBonus),
       worldY: CONFIG.startWorldY,
       x: CONFIG.canvasWidth / 2,
       speed: CONFIG.minSpeed,
@@ -635,6 +703,7 @@
       rewardsCollected: {},
       levelId: level.id,
       boatId: boat.id,
+      modeId: mode.id,
       coinsCollected: {},
       powerUpsCollected: {},
       activePowerUps: {
@@ -648,21 +717,27 @@
     };
   }
 
-  function startRace(state, levelId, boatId) {
+  function startRace(state, levelId, boatId, modeId) {
     const selectedLevel = getLevel(levelId || state.levelId);
+    const selectedMode = getMode(modeId || state.modeId);
     const selected = createInitialState(
       selectedLevel.id,
       boatId || state.boatId,
+      selectedMode.id,
     );
     selected.status = "racing";
-    selected.opponents = createOpponents(selectedLevel.id);
+    selected.opponents = createOpponents(
+      selectedLevel.id,
+      selectedMode.id,
+    );
     return selected;
   }
 
-  function createOpponents(levelId) {
+  function createOpponents(levelId, modeId) {
     const level = getLevel(levelId);
+    const mode = getMode(modeId);
     const trackWidth = level.trackRight - level.trackLeft;
-    return OPPONENT_DIFFICULTIES.map((difficulty, index) =>
+    return OPPONENT_DIFFICULTIES.slice(0, mode.opponentCount).map((difficulty, index) =>
       Object.freeze({
         id: `opponent-${difficulty.id}`,
         name: `${difficulty.name} Rival`,
@@ -1054,6 +1129,7 @@
     const dt = clamp(Number(deltaSeconds) || 0, 0, 0.1);
     const next = { ...state };
     const level = getLevel(next.levelId);
+    const mode = getMode(next.modeId);
     const boat = getBoat(next.boatId);
     const previousWorldY = next.worldY;
     const left = Boolean(input && input.left);
@@ -1155,7 +1231,7 @@
 
     next.worldY -= next.speed * dt;
     next.elapsed += dt;
-    next.remaining = Math.max(0, level.raceTime - next.elapsed);
+    next.remaining = Math.max(0, next.remaining - dt);
 
     if (next.gateFeedback && next.elapsed >= next.gateFeedback.expiresAt) {
       next.gateFeedback = null;
@@ -1203,7 +1279,7 @@
 
       next.checkpoints = [...next.checkpoints, checkpoint.id];
       next.remaining = Math.min(
-        CONFIG.raceTime,
+        level.raceTime + mode.timeBonus,
         next.remaining + CONFIG.checkpointBonus,
       );
       next.checkpointFeedback = {
@@ -1378,14 +1454,17 @@
     }
 
     if (next.worldY <= level.finishWorldY) {
-      if (next.checkpoints.length < level.checkpoints.length) {
+      if (
+        mode.requiresCheckpoints &&
+        next.checkpoints.length < level.checkpoints.length
+      ) {
         next.worldY = level.finishWorldY;
         next.status = "invalid_finish";
         next.finishTime = next.elapsed;
         return next;
       }
 
-      if (!isObjectiveComplete(next, level)) {
+      if (!isObjectiveComplete(next, level, next.modeId)) {
         next.worldY = level.finishWorldY;
         next.status = "objective_failed";
         next.finishTime = next.elapsed;
@@ -1417,6 +1496,8 @@
 
   return {
     CONFIG,
+    GAME_MODES,
+    getMode,
     OPPONENT_DIFFICULTIES,
     BOATS,
     getBoat,

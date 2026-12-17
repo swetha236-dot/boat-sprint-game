@@ -150,12 +150,24 @@ The race now includes:
 
 - Three AI-controlled racing boats
 - Easy, medium, and hard opponent difficulties
-- Gate and checkpoint waypoint navigation
+- Gate/checkpoint waypoint navigation
 - Current-aware opponent movement
 - Obstacle avoidance behavior
 - Opponent gate passage tracking
 - Live race-position HUD
 - Final race ranking calculation
+
+## Phase 13: Game Modes
+
+The race now includes:
+
+- Normal Race mode with AI opponents
+- Solo Time Trial mode
+- Checkpoint Challenge mode
+- Coin Collection mode
+- Survival mode
+- Mode-specific timers and objectives
+- Mode selection interface
 
 ## Run locally
 

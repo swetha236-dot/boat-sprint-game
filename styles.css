@@ -173,6 +173,31 @@ canvas {
   margin: 16px 0 8px;
 }
 
+.mode-selector {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin: 8px 0 10px;
+}
+
+.mode-selector button {
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mode-selector button.active {
+  border-color: #22d3ee;
+  background: rgba(34, 211, 238, 0.18);
+  color: #cffafe;
+}
+
 .boat-selector {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -357,6 +382,10 @@ footer {
   }
 
   .level-selector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mode-selector {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

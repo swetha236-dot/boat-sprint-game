@@ -687,6 +687,106 @@ test("calculates live race positions and final ranking", () => {
   assert.equal(finalPositions[0].id, "player");
 });
 
+test("creates five game modes with distinct rules", () => {
+  assert.equal(core.GAME_MODES.length, 5);
+  assert.equal(core.getMode("normal").opponentCount, 3);
+  assert.equal(core.getMode("time-trial").opponentCount, 0);
+  assert.equal(core.getMode("checkpoint-challenge").requiresCheckpoints, true);
+  assert.equal(core.getMode("coin-collection").targetCoins, 6);
+});
+
+test("starts mode-specific races without opponents in solo modes", () => {
+  const timeTrial = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "sprinter",
+    "time-trial",
+  );
+  const normal = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "sprinter",
+    "normal",
+  );
+
+  assert.equal(timeTrial.modeId, "time-trial");
+  assert.equal(timeTrial.opponents.length, 0);
+  assert.equal(normal.opponents.length, 3);
+});
+
+test("applies mode-specific race timers", () => {
+  const timeTrial = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "sprinter",
+    "time-trial",
+  );
+  const checkpointChallenge = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "sprinter",
+    "checkpoint-challenge",
+  );
+
+  assert.equal(
+    timeTrial.remaining,
+    core.getLevel("level-1").raceTime +
+      core.getMode("time-trial").timeBonus,
+  );
+  assert.equal(
+    checkpointChallenge.remaining,
+    core.getLevel("level-1").raceTime +
+      core.getMode("checkpoint-challenge").timeBonus,
+  );
+});
+
+test("evaluates mode-specific objectives", () => {
+  const level = core.getLevel("level-1");
+  const checkpointState = {
+    ...core.createInitialState("level-1", "sprinter", "checkpoint-challenge"),
+    checkpoints: level.checkpoints.map((checkpoint) => checkpoint.id),
+  };
+  const coinState = {
+    ...core.createInitialState("level-1", "sprinter", "coin-collection"),
+    coinsCollected: Object.fromEntries(
+      level.coins.slice(0, 6).map((coin) => [coin.id, true]),
+    ),
+  };
+  const survivalState = {
+    ...core.createInitialState("level-1", "sprinter", "survival"),
+    health: 1,
+  };
+
+  assert.equal(
+    core.isObjectiveComplete(checkpointState, level, "checkpoint-challenge"),
+    true,
+  );
+  assert.equal(
+    core.isObjectiveComplete(coinState, level, "coin-collection"),
+    true,
+  );
+  assert.equal(
+    core.isObjectiveComplete(survivalState, level, "survival"),
+    true,
+  );
+});
+
+test("finishes coin collection mode after the target is collected", () => {
+  const level = core.getLevel("level-1");
+  const initial = {
+    ...core.createInitialState("level-1", "sprinter", "coin-collection"),
+    status: "racing",
+    worldY: level.finishWorldY + 1,
+    coinsCollected: Object.fromEntries(
+      level.coins.slice(0, 6).map((coin) => [coin.id, true]),
+    ),
+  };
+  const finished = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(finished.status, "finished");
+  assert.equal(finished.modeId, "coin-collection");
+});
+
 test("fails a level when its objective is incomplete", () => {
   const level = core.getLevel("level-2");
   const initial = {

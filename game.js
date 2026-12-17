@@ -23,6 +23,7 @@
   const levelObjectiveElement = document.getElementById("level-objective");
   const levelButtons = Array.from(document.querySelectorAll("[data-level]"));
   const boatButtons = Array.from(document.querySelectorAll("[data-boat]"));
+  const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -41,6 +42,7 @@
   let completedLevels = loadCompletedLevels();
   let selectedLevelId = "level-1";
   let selectedBoatId = "sprinter";
+  let selectedModeId = "normal";
 
   function loadCompletedLevels() {
     try {
@@ -52,20 +54,20 @@
       console.warn("Could not read completed Boat Sprint levels.", error);
       return [];
     }
+  }
 
-    function updateBoatSelector() {
-      boatButtons.forEach((button) => {
-        const boatId = button.dataset.boat;
-        const boat = core.getBoat(boatId);
-        const unlocked = core.isBoatUnlocked(boatId, completedLevels);
-        button.disabled = !unlocked;
-        button.classList.toggle("active", boatId === selectedBoatId);
-        button.classList.toggle("unlocked", unlocked);
-        button.textContent = unlocked
-          ? `${boat.name} · ${boat.description}`
-          : `${boat.name} · Complete ${boat.unlockLevel}`;
-      });
-    }
+  function updateBoatSelector() {
+    boatButtons.forEach((button) => {
+      const boatId = button.dataset.boat;
+      const boat = core.getBoat(boatId);
+      const unlocked = core.isBoatUnlocked(boatId, completedLevels);
+      button.disabled = !unlocked;
+      button.classList.toggle("active", boatId === selectedBoatId);
+      button.classList.toggle("unlocked", unlocked);
+      button.textContent = unlocked
+        ? `${boat.name} · ${boat.description}`
+        : `${boat.name} · Complete ${boat.unlockLevel}`;
+    });
   }
 
   function saveCompletedLevels() {
@@ -99,19 +101,20 @@
           : `${level.name} 🔒`;
     });
 
-    boatButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        if (button.disabled) {
-          return;
-        }
-        selectedBoatId = button.dataset.boat;
-        updateBoatSelector();
-      });
+  }
+
+  function updateModeSelector() {
+    modeButtons.forEach((button) => {
+      const modeId = button.dataset.mode;
+      const mode = core.getMode(modeId);
+      button.classList.toggle("active", modeId === selectedModeId);
+      button.textContent = mode.name;
     });
 
     const level = core.getLevel(selectedLevelId);
+    const mode = core.getMode(selectedModeId);
     levelObjectiveElement.textContent =
-      `${level.layout} · ${level.objective.text}`;
+      `${level.layout} · ${mode.description} · ${mode.objective}`;
   }
 
   function loadPersonalBest() {
@@ -174,7 +177,12 @@
 
   function startRace() {
     ensureAudioContext();
-    state = core.startRace(state, selectedLevelId, selectedBoatId);
+    state = core.startRace(
+      state,
+      selectedLevelId,
+      selectedBoatId,
+      selectedModeId,
+    );
     lastFrameTime = performance.now();
     hideOverlay();
     statusText.textContent = "Race in progress";
@@ -240,6 +248,7 @@
 
   function updateHud() {
     const level = getActiveLevel();
+    const mode = core.getMode(state.modeId);
     timerElement.textContent = core.formatTime(state.remaining);
     distanceElement.textContent = `${Math.round(core.getProgress(state) * 100)}%`;
     const current = core.getCurrentAt(state.worldY, state.levelId);
@@ -264,7 +273,9 @@
       (entry) => entry.id === "player",
     ) + 1;
     positionElement.textContent =
-      `${playerPosition}/${positions.length}`;
+      mode.opponentCount === 0
+        ? "SOLO"
+        : `${playerPosition}/${positions.length}`;
     const speedStatus = core.getPowerUpStatus(
       state,
       "speedBoost",
@@ -349,16 +360,6 @@
         input[control] = true;
         button.classList.add("active");
       }
-
-      levelButtons.forEach((button) => {
-        button.addEventListener("click", () => {
-          if (button.disabled) {
-            return;
-          }
-          selectedLevelId = button.dataset.level;
-          updateLevelSelector();
-        });
-      });
 
       function release(event) {
         event.preventDefault();
@@ -1130,6 +1131,31 @@
   }
 
   startButton.addEventListener("click", startRace);
+  levelButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.disabled) {
+        return;
+      }
+      selectedLevelId = button.dataset.level;
+      updateLevelSelector();
+      updateModeSelector();
+    });
+  });
+  boatButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.disabled) {
+        return;
+      }
+      selectedBoatId = button.dataset.boat;
+      updateBoatSelector();
+    });
+  });
+  modeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      selectedModeId = button.dataset.mode;
+      updateModeSelector();
+    });
+  });
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", () => {
@@ -1144,6 +1170,7 @@
 
   bindTouchControls();
   updateLevelSelector();
+  updateModeSelector();
   updateBoatSelector();
   updateHud();
   draw(performance.now());
