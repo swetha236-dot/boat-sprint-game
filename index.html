@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#082f49" />
+    <title>Boat Sprint</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <section class="game-card" aria-label="Boat Sprint game">
+        <header class="game-header">
+          <div>
+            <p class="eyebrow">RIVER RACE</p>
+            <h1>Boat Sprint</h1>
+          </div>
+          <div class="hud" aria-live="polite">
+            <div class="hud-item">
+              <span>TIME</span>
+              <strong id="timer">45.0</strong>
+            </div>
+            <div class="hud-item">
+              <span>DISTANCE</span>
+              <strong id="distance">0%</strong>
+            </div>
+          </div>
+        </header>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" width="960" height="540" aria-label="Boat racing river">
+            Your browser does not support HTML Canvas.
+          </canvas>
+
+          <div id="game-overlay" class="game-overlay">
+            <div class="overlay-panel">
+              <p id="overlay-kicker" class="eyebrow">PHASE 1</p>
+              <h2 id="overlay-title">Ready to race?</h2>
+              <p id="overlay-text">Guide your boat down the river and reach the finish line before time runs out.</p>
+              <button id="start-button" type="button">Start Race</button>
+              <div class="control-hint">
+                <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+                <span><kbd>W</kbd> Boost</span>
+                <span><kbd>S</kbd> Brake</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="touch-controls" aria-label="Touch controls">
+            <div class="touch-group">
+              <button type="button" data-control="left" aria-label="Steer left">◀</button>
+              <button type="button" data-control="right" aria-label="Steer right">▶</button>
+            </div>
+            <div class="touch-group">
+              <button type="button" data-control="down" aria-label="Brake">S</button>
+              <button type="button" data-control="up" aria-label="Boost">W</button>
+            </div>
+          </div>
+        </div>
+
+        <footer>
+          <span>Arrow keys or WASD</span>
+          <span id="status-text">Press Start Race to begin</span>
+        </footer>
+      </section>
+    </main>
+
+    <script src="game-core.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>

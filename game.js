@@ -1,0 +1,314 @@
+(function () {
+  "use strict";
+
+  const core = window.BoatSprintCore;
+  const canvas = document.getElementById("game-canvas");
+  const context = canvas.getContext("2d");
+  const overlay = document.getElementById("game-overlay");
+  const overlayKicker = document.getElementById("overlay-kicker");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayText = document.getElementById("overlay-text");
+  const startButton = document.getElementById("start-button");
+  const timerElement = document.getElementById("timer");
+  const distanceElement = document.getElementById("distance");
+  const statusText = document.getElementById("status-text");
+  const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
+
+  const input = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+  };
+
+  let state = core.createInitialState();
+  let lastFrameTime = 0;
+  let animationFrame = 0;
+
+  function setOverlay(kicker, title, text, buttonText) {
+    overlayKicker.textContent = kicker;
+    overlayTitle.textContent = title;
+    overlayText.textContent = text;
+    startButton.textContent = buttonText;
+    overlay.classList.remove("hidden");
+  }
+
+  function hideOverlay() {
+    overlay.classList.add("hidden");
+  }
+
+  function startRace() {
+    state = core.startRace(state);
+    lastFrameTime = performance.now();
+    hideOverlay();
+    statusText.textContent = "Race in progress";
+    updateHud();
+  }
+
+  function showRaceResult() {
+    if (state.status === "finished") {
+      setOverlay(
+        "FINISH LINE",
+        "Race complete!",
+        `You reached the finish in ${core.formatTime(state.finishTime)} seconds.`,
+        "Race Again",
+      );
+      statusText.textContent = "Race complete";
+    } else {
+      setOverlay(
+        "TIME EXPIRED",
+        "The river won!",
+        "The timer reached zero. Boost your pace and try the race again.",
+        "Try Again",
+      );
+      statusText.textContent = "Time expired";
+    }
+  }
+
+  function updateHud() {
+    timerElement.textContent = core.formatTime(state.remaining);
+    distanceElement.textContent = `${Math.round(core.getProgress(state) * 100)}%`;
+  }
+
+  function updateInput(key, isPressed) {
+    const mappings = {
+      ArrowLeft: "left",
+      a: "left",
+      A: "left",
+      ArrowRight: "right",
+      d: "right",
+      D: "right",
+      ArrowUp: "up",
+      w: "up",
+      W: "up",
+      ArrowDown: "down",
+      s: "down",
+      S: "down",
+    };
+    const control = mappings[key];
+    if (control) {
+      input[control] = isPressed;
+      return true;
+    }
+    return false;
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter" || event.key === " ") {
+      if (state.status !== "racing") {
+        event.preventDefault();
+        startRace();
+      }
+      return;
+    }
+
+    if (updateInput(event.key, true)) {
+      event.preventDefault();
+    }
+  }
+
+  function handleKeyUp(event) {
+    if (updateInput(event.key, false)) {
+      event.preventDefault();
+    }
+  }
+
+  function bindTouchControls() {
+    touchButtons.forEach((button) => {
+      const control = button.dataset.control;
+
+      function press(event) {
+        event.preventDefault();
+        input[control] = true;
+        button.classList.add("active");
+      }
+
+      function release(event) {
+        event.preventDefault();
+        input[control] = false;
+        button.classList.remove("active");
+      }
+
+      button.addEventListener("pointerdown", press);
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
+  }
+
+  function worldToCanvasY(worldY, cameraY) {
+    return worldY - cameraY + core.CONFIG.canvasHeight / 2;
+  }
+
+  function drawRiver(cameraY) {
+    const width = core.CONFIG.canvasWidth;
+    const height = core.CONFIG.canvasHeight;
+    const trackLeft = core.CONFIG.trackLeft;
+    const trackRight = core.CONFIG.trackRight;
+
+    context.fillStyle = "#075985";
+    context.fillRect(0, 0, width, height);
+
+    const bankGradient = context.createLinearGradient(0, 0, width, 0);
+    bankGradient.addColorStop(0, "#14532d");
+    bankGradient.addColorStop(0.18, "#166534");
+    bankGradient.addColorStop(0.82, "#166534");
+    bankGradient.addColorStop(1, "#14532d");
+    context.fillStyle = bankGradient;
+    context.fillRect(0, 0, trackLeft, height);
+    context.fillRect(trackRight, 0, width - trackRight, height);
+
+    context.fillStyle = "#0ea5e9";
+    context.fillRect(trackLeft, 0, trackRight - trackLeft, height);
+
+    const waterGradient = context.createLinearGradient(trackLeft, 0, trackRight, 0);
+    waterGradient.addColorStop(0, "rgba(3, 105, 161, 0.16)");
+    waterGradient.addColorStop(0.5, "rgba(125, 211, 252, 0.08)");
+    waterGradient.addColorStop(1, "rgba(3, 105, 161, 0.16)");
+    context.fillStyle = waterGradient;
+    context.fillRect(trackLeft, 0, trackRight - trackLeft, height);
+
+    context.strokeStyle = "rgba(186, 230, 253, 0.38)";
+    context.lineWidth = 3;
+    const waveOffset = ((-cameraY * 0.22) % 70 + 70) % 70;
+    for (let y = waveOffset - 70; y < height + 70; y += 70) {
+      context.beginPath();
+      for (let x = trackLeft + 10; x <= trackRight - 10; x += 20) {
+        const waveY = y + Math.sin((x + cameraY) * 0.035) * 5;
+        if (x === trackLeft + 10) {
+          context.moveTo(x, waveY);
+        } else {
+          context.lineTo(x, waveY);
+        }
+      }
+      context.stroke();
+    }
+
+    context.strokeStyle = "rgba(255, 255, 255, 0.18)";
+    context.lineWidth = 2;
+    context.setLineDash([18, 28]);
+    context.beginPath();
+    context.moveTo(width / 2, 0);
+    context.lineTo(width / 2, height);
+    context.stroke();
+    context.setLineDash([]);
+
+    context.fillStyle = "#84cc16";
+    for (let y = ((-cameraY * 0.4) % 110 + 110) % 110 - 110; y < height; y += 110) {
+      context.beginPath();
+      context.arc(trackLeft - 38, y, 18, 0, Math.PI * 2);
+      context.arc(trackRight + 38, y + 28, 20, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawRaceLine(worldY, cameraY, label, color) {
+    const y = worldToCanvasY(worldY, cameraY);
+    if (y < -30 || y > core.CONFIG.canvasHeight + 30) {
+      return;
+    }
+
+    context.fillStyle = color;
+    context.fillRect(core.CONFIG.trackLeft, y - 8, core.CONFIG.trackRight - core.CONFIG.trackLeft, 16);
+
+    context.fillStyle = "rgba(255, 255, 255, 0.9)";
+    context.font = "800 18px system-ui";
+    context.textAlign = "center";
+    context.fillText(label, core.CONFIG.canvasWidth / 2, y - 18);
+  }
+
+  function drawBoat() {
+    const x = state.x;
+    const y = core.CONFIG.canvasHeight / 2 + 160;
+    const tilt = state.steering * 0.14;
+
+    context.save();
+    context.translate(x, y);
+    context.rotate(tilt);
+
+    context.fillStyle = "rgba(0, 0, 0, 0.22)";
+    context.beginPath();
+    context.ellipse(5, 10, 28, 48, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#f97316";
+    context.beginPath();
+    context.moveTo(0, -50);
+    context.lineTo(25, -24);
+    context.lineTo(22, 38);
+    context.lineTo(0, 50);
+    context.lineTo(-22, 38);
+    context.lineTo(-25, -24);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = "#fde68a";
+    context.beginPath();
+    context.moveTo(0, -38);
+    context.lineTo(15, -14);
+    context.lineTo(13, 24);
+    context.lineTo(0, 34);
+    context.lineTo(-13, 24);
+    context.lineTo(-15, -14);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = "#0f172a";
+    context.fillRect(-7, -10, 14, 28);
+    context.fillStyle = "#38bdf8";
+    context.fillRect(-5, -8, 10, 10);
+
+    context.restore();
+  }
+
+  function draw() {
+    const cameraY = state.worldY - 160;
+    drawRiver(cameraY);
+    drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
+    drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
+    drawBoat();
+  }
+
+  function frame(timestamp) {
+    if (!lastFrameTime) {
+      lastFrameTime = timestamp;
+    }
+
+    const deltaSeconds = Math.min((timestamp - lastFrameTime) / 1000, 0.1);
+    lastFrameTime = timestamp;
+
+    if (state.status === "racing") {
+      state = core.updateRace(state, input, deltaSeconds);
+      updateHud();
+
+      if (state.status === "finished" || state.status === "timeout") {
+        showRaceResult();
+      }
+    }
+
+    draw();
+    animationFrame = requestAnimationFrame(frame);
+  }
+
+  startButton.addEventListener("click", startRace);
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", () => {
+    input.left = false;
+    input.right = false;
+    input.up = false;
+    input.down = false;
+  });
+  document.addEventListener("visibilitychange", () => {
+    lastFrameTime = performance.now();
+  });
+
+  bindTouchControls();
+  updateHud();
+  draw();
+  animationFrame = requestAnimationFrame(frame);
+
+  window.addEventListener("beforeunload", () => {
+    cancelAnimationFrame(animationFrame);
+  });
+})();
