@@ -132,6 +132,18 @@ The race now includes:
 - Completed-level persistence via localStorage
 - A level selection interface
 
+## Phase 11: Different Boat Types
+
+The race now includes:
+
+- Five visually distinct boat designs
+- Different top speeds and acceleration values
+- Distinct handling and turning characteristics
+- Boat-specific colors and accents
+- A pre-race boat selection interface
+- Sequential boat unlocking
+- Completed-level-based boat unlock persistence
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

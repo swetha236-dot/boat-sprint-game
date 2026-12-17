@@ -21,6 +21,7 @@
   const powerUpStatusElement = document.getElementById("power-up-status");
   const levelObjectiveElement = document.getElementById("level-objective");
   const levelButtons = Array.from(document.querySelectorAll("[data-level]"));
+  const boatButtons = Array.from(document.querySelectorAll("[data-boat]"));
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -38,6 +39,7 @@
   let personalBest = loadPersonalBest();
   let completedLevels = loadCompletedLevels();
   let selectedLevelId = "level-1";
+  let selectedBoatId = "sprinter";
 
   function loadCompletedLevels() {
     try {
@@ -48,6 +50,20 @@
     } catch (error) {
       console.warn("Could not read completed Boat Sprint levels.", error);
       return [];
+    }
+
+    function updateBoatSelector() {
+      boatButtons.forEach((button) => {
+        const boatId = button.dataset.boat;
+        const boat = core.getBoat(boatId);
+        const unlocked = core.isBoatUnlocked(boatId, completedLevels);
+        button.disabled = !unlocked;
+        button.classList.toggle("active", boatId === selectedBoatId);
+        button.classList.toggle("unlocked", unlocked);
+        button.textContent = unlocked
+          ? `${boat.name} · ${boat.description}`
+          : `${boat.name} · Complete ${boat.unlockLevel}`;
+      });
     }
   }
 
@@ -80,6 +96,16 @@
         : unlocked
           ? level.name
           : `${level.name} 🔒`;
+    });
+
+    boatButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        if (button.disabled) {
+          return;
+        }
+        selectedBoatId = button.dataset.boat;
+        updateBoatSelector();
+      });
     });
 
     const level = core.getLevel(selectedLevelId);
@@ -147,7 +173,7 @@
 
   function startRace() {
     ensureAudioContext();
-    state = core.startRace(state, selectedLevelId);
+    state = core.startRace(state, selectedLevelId, selectedBoatId);
     lastFrameTime = performance.now();
     hideOverlay();
     statusText.textContent = "Race in progress";
@@ -184,6 +210,7 @@
         completedLevels = [...completedLevels, state.levelId];
         saveCompletedLevels();
         updateLevelSelector();
+        updateBoatSelector();
       }
       if (state.finalScore > personalBest) {
         personalBest = state.finalScore;
@@ -744,7 +771,7 @@
         context.fill();
         context.stroke();
       } else if (obstacle.type === "buoy") {
-        context.fillStyle = "#f97316";
+        context.fillStyle = boat.color;
         context.strokeStyle = "#fff7ed";
         context.lineWidth = 4;
         context.beginPath();
@@ -964,6 +991,7 @@
   }
 
   function drawBoat(timestamp) {
+    const boat = core.getBoat(state.boatId);
     const x = state.x;
     const bob = Math.sin(timestamp * 0.006) * (1.5 + state.speed * 0.003);
     const y = core.CONFIG.canvasHeight / 2 + 160 + bob;
@@ -990,7 +1018,7 @@
     context.closePath();
     context.fill();
 
-    context.fillStyle = "#fde68a";
+    context.fillStyle = boat.accent;
     context.beginPath();
     context.moveTo(0, -38);
     context.lineTo(15, -14);
@@ -1076,6 +1104,7 @@
 
   bindTouchControls();
   updateLevelSelector();
+  updateBoatSelector();
   updateHud();
   draw(performance.now());
   animationFrame = requestAnimationFrame(frame);

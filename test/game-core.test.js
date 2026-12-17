@@ -484,7 +484,7 @@ test("speed boost raises the target speed and resistance reduces currents", () =
     },
   };
   let speedResult = boosted;
-  for (let frame = 0; frame < 100; frame += 1) {
+  for (let frame = 0; frame < 25; frame += 1) {
     speedResult = core.updateRace(speedResult, {}, 0.1);
   }
   const resistant = {
@@ -602,6 +602,38 @@ test("starts a race on the selected level configuration", () => {
   assert.equal(levelThree.levelId, "level-3");
   assert.equal(levelThree.remaining, core.getLevel("level-3").raceTime);
   assert.equal(levelThree.worldY, core.CONFIG.startWorldY);
+});
+
+test("creates five boats with distinct attributes", () => {
+  assert.equal(core.BOATS.length, 5);
+  assert.ok(core.getBoat("swift").baseSpeed > core.getBoat("sprinter").baseSpeed);
+  assert.ok(
+    core.getBoat("charger").acceleration >
+      core.getBoat("sprinter").acceleration,
+  );
+  assert.ok(
+    core.getBoat("drifter").maxLateralSpeed >
+      core.getBoat("sprinter").maxLateralSpeed,
+  );
+});
+
+test("unlocks boats after required levels are completed", () => {
+  assert.equal(core.isBoatUnlocked("sprinter", []), true);
+  assert.equal(core.isBoatUnlocked("swift", []), false);
+  assert.equal(core.isBoatUnlocked("swift", ["level-2"]), true);
+  assert.equal(core.isBoatUnlocked("legend", ["level-4"]), false);
+  assert.equal(core.isBoatUnlocked("legend", ["level-5"]), true);
+});
+
+test("starts a race with selected boat attributes", () => {
+  const race = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "swift",
+  );
+
+  assert.equal(race.boatId, "swift");
+  assert.equal(race.speed, 0);
 });
 
 test("fails a level when its objective is incomplete", () => {

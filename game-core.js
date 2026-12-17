@@ -228,6 +228,94 @@
     ]),
   });
 
+  const BOATS = Object.freeze([
+    Object.freeze({
+      id: "sprinter",
+      name: "River Sprinter",
+      design: "balanced",
+      description: "Balanced speed and handling.",
+      unlockLevel: null,
+      baseSpeed: CONFIG.baseSpeed,
+      boostSpeed: CONFIG.boostSpeed,
+      acceleration: CONFIG.speedAcceleration,
+      boostAcceleration: CONFIG.boostAcceleration,
+      maxLateralSpeed: CONFIG.maxLateralSpeed,
+      lateralAcceleration: CONFIG.lateralAcceleration,
+      lateralDeceleration: CONFIG.lateralDeceleration,
+      turnResponse: CONFIG.turnResponse,
+      color: "#f97316",
+      accent: "#fde68a",
+    }),
+    Object.freeze({
+      id: "swift",
+      name: "Swift Arrow",
+      design: "speed",
+      description: "Fastest boat with lighter handling.",
+      unlockLevel: "level-2",
+      baseSpeed: 235,
+      boostSpeed: 325,
+      acceleration: 135,
+      boostAcceleration: 175,
+      maxLateralSpeed: 210,
+      lateralAcceleration: 425,
+      lateralDeceleration: 250,
+      turnResponse: 6,
+      color: "#38bdf8",
+      accent: "#e0f2fe",
+    }),
+    Object.freeze({
+      id: "charger",
+      name: "Current Charger",
+      design: "acceleration",
+      description: "Rapid acceleration with strong braking.",
+      unlockLevel: "level-3",
+      baseSpeed: 215,
+      boostSpeed: 310,
+      acceleration: 165,
+      boostAcceleration: 210,
+      maxLateralSpeed: 225,
+      lateralAcceleration: 500,
+      lateralDeceleration: 330,
+      turnResponse: 7.5,
+      color: "#a855f7",
+      accent: "#e9d5ff",
+    }),
+    Object.freeze({
+      id: "drifter",
+      name: "Precision Drifter",
+      design: "handling",
+      description: "Excellent turning and momentum control.",
+      unlockLevel: "level-4",
+      baseSpeed: 205,
+      boostSpeed: 295,
+      acceleration: 110,
+      boostAcceleration: 150,
+      maxLateralSpeed: 260,
+      lateralAcceleration: 560,
+      lateralDeceleration: 355,
+      turnResponse: 9,
+      color: "#22c55e",
+      accent: "#bbf7d0",
+    }),
+    Object.freeze({
+      id: "legend",
+      name: "Legend Hull",
+      design: "elite",
+      description: "Elite speed, acceleration, and handling.",
+      unlockLevel: "level-5",
+      baseSpeed: 245,
+      boostSpeed: 345,
+      acceleration: 155,
+      boostAcceleration: 205,
+      maxLateralSpeed: 270,
+      lateralAcceleration: 590,
+      lateralDeceleration: 375,
+      turnResponse: 9.5,
+      color: "#facc15",
+      accent: "#fef3c7",
+    }),
+  ]);
+
   function createGate(id, worldY, center, amplitude, speed, phase, width) {
     return Object.freeze({
       id,
@@ -240,6 +328,21 @@
       openCloseSpeed: 2 + speed * 0.55,
       openCloseAmplitude: Math.max(8, width * 0.07),
     });
+  }
+
+  function getBoat(boatId) {
+    return BOATS.find((boat) => boat.id === boatId) || BOATS[0];
+  }
+
+  function isBoatUnlocked(boatId, completedLevels) {
+    const boat = getBoat(boatId);
+    if (!boat.unlockLevel) {
+      return true;
+    }
+    return (
+      Array.isArray(completedLevels) &&
+      completedLevels.includes(boat.unlockLevel)
+    );
   }
 
   function createLevel(
@@ -479,8 +582,9 @@
     return Math.min(maximum, Math.max(minimum, value));
   }
 
-  function createInitialState(levelId) {
+  function createInitialState(levelId, boatId) {
     const level = getLevel(levelId);
+    const boat = getBoat(boatId);
     return {
       status: "ready",
       elapsed: 0,
@@ -506,6 +610,7 @@
       scoreFeedback: null,
       rewardsCollected: {},
       levelId: level.id,
+      boatId: boat.id,
       coinsCollected: {},
       powerUpsCollected: {},
       activePowerUps: {
@@ -517,9 +622,12 @@
     };
   }
 
-  function startRace(state, levelId) {
+  function startRace(state, levelId, boatId) {
     const selectedLevel = getLevel(levelId || state.levelId);
-    const selected = createInitialState(selectedLevel.id);
+    const selected = createInitialState(
+      selectedLevel.id,
+      boatId || state.boatId,
+    );
     selected.status = "racing";
     return selected;
   }
@@ -766,6 +874,7 @@
     const dt = clamp(Number(deltaSeconds) || 0, 0, 0.1);
     const next = { ...state };
     const level = getLevel(next.levelId);
+    const boat = getBoat(next.boatId);
     const previousWorldY = next.worldY;
     const left = Boolean(input && input.left);
     const right = Boolean(input && input.right);
@@ -782,15 +891,17 @@
     const targetSpeed = speedBoostActive
       ? CONFIG.powerUpBoostSpeed
       : up
-        ? CONFIG.boostSpeed
+        ? boat.boostSpeed
         : down
           ? CONFIG.brakeSpeed
-          : CONFIG.baseSpeed;
+          : boat.baseSpeed;
     const speedDifference = targetSpeed - next.speed;
     let speedRate;
 
     if (speedDifference > 0) {
-      speedRate = up ? CONFIG.boostAcceleration : CONFIG.speedAcceleration;
+      speedRate = up
+        ? boat.boostAcceleration
+        : boat.acceleration;
     } else if (down) {
       speedRate = CONFIG.brakeDeceleration;
     } else {
@@ -800,17 +911,23 @@
     next.steering = moveToward(
       next.steering,
       targetSteering,
-      CONFIG.turnResponse * dt,
+      boat.turnResponse * dt,
     );
+    const selectedSpeedRate =
+      speedBoostActive && speedDifference > 0
+        ? boat.boostAcceleration
+        : speedRate;
     next.speed = clamp(
-      moveToward(next.speed, targetSpeed, speedRate * dt),
+      moveToward(next.speed, targetSpeed, selectedSpeedRate * dt),
       CONFIG.minSpeed,
       CONFIG.powerUpBoostSpeed,
     );
 
-    const targetVelocityX = next.steering * CONFIG.maxLateralSpeed;
+    const targetVelocityX = next.steering * boat.maxLateralSpeed;
     const lateralRate =
-      targetSteering === 0 ? CONFIG.lateralDeceleration : CONFIG.lateralAcceleration;
+      targetSteering === 0
+        ? boat.lateralDeceleration
+        : boat.lateralAcceleration;
     next.velocityX = moveToward(
       next.velocityX,
       targetVelocityX,
@@ -1118,6 +1235,9 @@
 
   return {
     CONFIG,
+    BOATS,
+    getBoat,
+    isBoatUnlocked,
     LEVELS,
     getLevel,
     isLevelUnlocked,

@@ -173,6 +173,36 @@ canvas {
   margin: 16px 0 8px;
 }
 
+.boat-selector {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin: 8px 0 12px;
+}
+
+.boat-selector button {
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.boat-selector button.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.15);
+  color: #fef3c7;
+}
+
+.boat-selector button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .level-selector button {
   min-height: 38px;
   padding: 6px 8px;
@@ -327,6 +357,10 @@ footer {
   }
 
   .level-selector {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boat-selector {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
