@@ -104,6 +104,20 @@ The race now includes:
 - Animated score feedback
 - Persistent personal best scores via localStorage
 
+## Phase 9: Collectibles and Power-ups
+
+The race now includes:
+
+- Coins placed along the river
+- Speed boost power-ups
+- Current resistance power-ups
+- Animated coin and power-up collectibles
+- Collection detection and one-time pickup tracking
+- Active power-up duration and cooldown timing
+- A live power-up status HUD
+- Speed boost movement effects
+- Reduced current influence while resistance is active
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

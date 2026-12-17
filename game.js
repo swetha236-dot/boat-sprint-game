@@ -18,6 +18,7 @@
   const checkpointsElement = document.getElementById("checkpoints");
   const scoreElement = document.getElementById("score");
   const personalBestElement = document.getElementById("personal-best");
+  const powerUpStatusElement = document.getElementById("power-up-status");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -161,6 +162,25 @@
       `${state.checkpoints.length}/${core.CONFIG.checkpoints.length}`;
     scoreElement.textContent = core.calculateFinalScore(state).toLocaleString();
     personalBestElement.textContent = personalBest.toLocaleString();
+    const speedStatus = core.getPowerUpStatus(
+      state,
+      "speedBoost",
+      state.elapsed,
+    );
+    const resistanceStatus = core.getPowerUpStatus(
+      state,
+      "currentResistance",
+      state.elapsed,
+    );
+    const statuses = [];
+    if (speedStatus.active) {
+      statuses.push(`BOOST ${speedStatus.remaining.toFixed(1)}s`);
+    }
+    if (resistanceStatus.active) {
+      statuses.push(`RESIST ${resistanceStatus.remaining.toFixed(1)}s`);
+    }
+    powerUpStatusElement.textContent =
+      statuses.length > 0 ? statuses.join(" · ") : "READY";
 
     if (state.checkpointFeedback) {
       statusText.textContent = state.checkpointFeedback.message;
@@ -463,6 +483,96 @@
       context.fillText("★", 0, 1);
       context.restore();
     });
+  }
+
+  function drawCoins(cameraY, timestamp) {
+    core.CONFIG.coins.forEach((coin) => {
+      if (state.coinsCollected[coin.id]) {
+        return;
+      }
+
+      const y = worldToCanvasY(coin.worldY, cameraY);
+      if (y < -50 || y > core.CONFIG.canvasHeight + 50) {
+        return;
+      }
+
+      const spin = Math.abs(Math.sin(timestamp * 0.008 + coin.worldY));
+      context.save();
+      context.translate(coin.center, y);
+      context.scale(0.35 + spin * 0.65, 1);
+      context.shadowColor = "#facc15";
+      context.shadowBlur = 12;
+      context.fillStyle = "#facc15";
+      context.beginPath();
+      context.arc(0, 0, coin.radius, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = "#713f12";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.arc(0, 0, coin.radius * 0.55, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    });
+  }
+
+  function drawPowerUps(cameraY, timestamp) {
+    core.CONFIG.powerUps.forEach((powerUp) => {
+      if (state.powerUpsCollected[powerUp.id]) {
+        return;
+      }
+
+      const y = worldToCanvasY(powerUp.worldY, cameraY);
+      if (y < -70 || y > core.CONFIG.canvasHeight + 70) {
+        return;
+      }
+
+      const pulse = 1 + Math.sin(timestamp * 0.006 + powerUp.worldY) * 0.14;
+      context.save();
+      context.translate(powerUp.center, y);
+      context.scale(pulse, pulse);
+      context.fillStyle =
+        powerUp.type === "speedBoost" ? "#38bdf8" : "#a855f7";
+      context.shadowColor = context.fillStyle;
+      context.shadowBlur = 18;
+      context.beginPath();
+      context.arc(0, 0, powerUp.radius, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "#f8fafc";
+      context.font = "900 19px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(
+        powerUp.type === "speedBoost" ? "⚡" : "◈",
+        0,
+        1,
+      );
+      context.restore();
+    });
+  }
+
+  function drawCollectibleFeedback() {
+    const feedback = state.collectibleFeedback;
+    if (!feedback) {
+      return;
+    }
+
+    const remaining = feedback.expiresAt - state.elapsed;
+    const alpha = core.clamp(remaining / 0.35, 0, 1);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle =
+      feedback.kind === "coin" ? "#facc15" : "#e0f2fe";
+    context.font = "900 20px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(
+      feedback.message,
+      state.x,
+      core.CONFIG.canvasHeight / 2 + 125,
+    );
+    context.restore();
   }
 
   function drawScoreFeedback() {
@@ -828,6 +938,8 @@
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
     drawCheckpoints(cameraY, timestamp);
     drawRewards(cameraY, timestamp);
+    drawCoins(cameraY, timestamp);
+    drawPowerUps(cameraY, timestamp);
     drawObstacles(cameraY, timestamp);
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
@@ -836,6 +948,7 @@
     drawObstacleFeedback();
     drawCollisionEffect(timestamp);
     drawScoreFeedback();
+    drawCollectibleFeedback();
   }
 
   function frame(timestamp) {

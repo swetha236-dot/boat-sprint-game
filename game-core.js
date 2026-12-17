@@ -46,6 +46,51 @@
     distancePointsPerPercent: 10,
     timeBonusPerSecond: 30,
     finishBonus: 1000,
+    coinPoints: 25,
+    powerUpDuration: 5,
+    powerUpCooldown: 8,
+    powerUpBoostSpeed: 360,
+    currentResistanceMultiplier: 0.25,
+    coins: Object.freeze([
+      Object.freeze({ id: "coin-1", worldY: -450, center: 390, radius: 16 }),
+      Object.freeze({ id: "coin-2", worldY: -900, center: 590, radius: 16 }),
+      Object.freeze({ id: "coin-3", worldY: -1350, center: 360, radius: 16 }),
+      Object.freeze({ id: "coin-4", worldY: -2200, center: 620, radius: 16 }),
+      Object.freeze({ id: "coin-5", worldY: -2850, center: 410, radius: 16 }),
+      Object.freeze({ id: "coin-6", worldY: -3750, center: 590, radius: 16 }),
+      Object.freeze({ id: "coin-7", worldY: -4600, center: 350, radius: 16 }),
+      Object.freeze({ id: "coin-8", worldY: -5700, center: 610, radius: 16 }),
+    ]),
+    powerUps: Object.freeze([
+      Object.freeze({
+        id: "speed-1",
+        type: "speedBoost",
+        worldY: -1720,
+        center: 560,
+        radius: 24,
+      }),
+      Object.freeze({
+        id: "resistance-1",
+        type: "currentResistance",
+        worldY: -3180,
+        center: 390,
+        radius: 24,
+      }),
+      Object.freeze({
+        id: "speed-2",
+        type: "speedBoost",
+        worldY: -5220,
+        center: 380,
+        radius: 24,
+      }),
+      Object.freeze({
+        id: "resistance-2",
+        type: "currentResistance",
+        worldY: -6080,
+        center: 590,
+        radius: 24,
+      }),
+    ]),
     rewards: Object.freeze([
       Object.freeze({ id: "reward-1", worldY: -780, center: 560, radius: 20 }),
       Object.freeze({ id: "reward-2", worldY: -1850, center: 380, radius: 20 }),
@@ -212,6 +257,13 @@
       finalScore: 0,
       scoreFeedback: null,
       rewardsCollected: {},
+      coinsCollected: {},
+      powerUpsCollected: {},
+      activePowerUps: {
+        speedBoost: { activeUntil: 0, cooldownUntil: 0 },
+        currentResistance: { activeUntil: 0, cooldownUntil: 0 },
+      },
+      collectibleFeedback: null,
       finishTime: null,
     };
   }
@@ -405,6 +457,41 @@
     );
   }
 
+  function isCollectibleReached(collectible, boatX, boatWorldY) {
+    const distanceX = boatX - collectible.center;
+    const distanceY = boatWorldY - collectible.worldY;
+    const collectDistance = collectible.radius + CONFIG.boatRadius;
+    return (
+      distanceX * distanceX + distanceY * distanceY <=
+      collectDistance * collectDistance
+    );
+  }
+
+  function getPowerUpStatus(state, type, elapsed) {
+    const powerUp = state.activePowerUps[type];
+    if (!powerUp) {
+      return { active: false, cooldown: false, remaining: 0 };
+    }
+
+    if (elapsed < powerUp.activeUntil) {
+      return {
+        active: true,
+        cooldown: false,
+        remaining: powerUp.activeUntil - elapsed,
+      };
+    }
+
+    if (elapsed < powerUp.cooldownUntil) {
+      return {
+        active: false,
+        cooldown: true,
+        remaining: powerUp.cooldownUntil - elapsed,
+      };
+    }
+
+    return { active: false, cooldown: false, remaining: 0 };
+  }
+
   function calculateFinalScore(state) {
     const distanceScore =
       Math.floor(getProgress(state) * 100) *
@@ -435,11 +522,18 @@
     const previousX = next.x;
 
     const targetSteering = left === right ? 0 : left ? -1 : 1;
-    const targetSpeed = up
-      ? CONFIG.boostSpeed
-      : down
-        ? CONFIG.brakeSpeed
-        : CONFIG.baseSpeed;
+    const speedBoostActive = getPowerUpStatus(
+      next,
+      "speedBoost",
+      next.elapsed,
+    ).active;
+    const targetSpeed = speedBoostActive
+      ? CONFIG.powerUpBoostSpeed
+      : up
+        ? CONFIG.boostSpeed
+        : down
+          ? CONFIG.brakeSpeed
+          : CONFIG.baseSpeed;
     const speedDifference = targetSpeed - next.speed;
     let speedRate;
 
@@ -459,7 +553,7 @@
     next.speed = clamp(
       moveToward(next.speed, targetSpeed, speedRate * dt),
       CONFIG.minSpeed,
-      CONFIG.boostSpeed,
+      CONFIG.powerUpBoostSpeed,
     );
 
     const targetVelocityX = next.steering * CONFIG.maxLateralSpeed;
@@ -472,8 +566,17 @@
     );
 
     const current = getCurrentAt(next.worldY);
+    const currentResistanceActive = getPowerUpStatus(
+      next,
+      "currentResistance",
+      next.elapsed,
+    ).active;
     next.currentVelocityX = current
-      ? current.direction * current.strength
+      ? current.direction *
+        current.strength *
+        (currentResistanceActive
+          ? CONFIG.currentResistanceMultiplier
+          : 1)
       : 0;
 
     const boundaryLeft = CONFIG.trackLeft + CONFIG.boatRadius;
@@ -530,6 +633,12 @@
       next.elapsed >= next.scoreFeedback.expiresAt
     ) {
       next.scoreFeedback = null;
+    }
+    if (
+      next.collectibleFeedback &&
+      next.elapsed >= next.collectibleFeedback.expiresAt
+    ) {
+      next.collectibleFeedback = null;
     }
 
     CONFIG.checkpoints.forEach((checkpoint) => {
@@ -656,6 +765,63 @@
       };
     });
 
+    CONFIG.coins.forEach((coin) => {
+      if (
+        next.coinsCollected[coin.id] ||
+        !isCollectibleReached(coin, next.x, next.worldY)
+      ) {
+        return;
+      }
+
+      next.coinsCollected = {
+        ...next.coinsCollected,
+        [coin.id]: true,
+      };
+      next.score += CONFIG.coinPoints;
+      next.collectibleFeedback = {
+        kind: "coin",
+        message: `COIN +${CONFIG.coinPoints}`,
+        expiresAt: next.elapsed + 1,
+      };
+    });
+
+    CONFIG.powerUps.forEach((powerUp) => {
+      const status = getPowerUpStatus(
+        next,
+        powerUp.type,
+        next.elapsed,
+      );
+      if (
+        next.powerUpsCollected[powerUp.id] ||
+        status.active ||
+        status.cooldown ||
+        !isCollectibleReached(powerUp, next.x, next.worldY)
+      ) {
+        return;
+      }
+
+      next.powerUpsCollected = {
+        ...next.powerUpsCollected,
+        [powerUp.id]: true,
+      };
+      const activeUntil = next.elapsed + CONFIG.powerUpDuration;
+      next.activePowerUps = {
+        ...next.activePowerUps,
+        [powerUp.type]: {
+          activeUntil,
+          cooldownUntil: activeUntil + CONFIG.powerUpCooldown,
+        },
+      };
+      next.collectibleFeedback = {
+        kind: powerUp.type,
+        message:
+          powerUp.type === "speedBoost"
+            ? "SPEED BOOST!"
+            : "CURRENT RESISTANCE!",
+        expiresAt: next.elapsed + 1.2,
+      };
+    });
+
     if (next.status === "wrecked") {
       return next;
     }
@@ -703,6 +869,8 @@
     getCheckpointState,
     isCheckpointReached,
     isRewardCollected,
+    isCollectibleReached,
+    getPowerUpStatus,
     calculateFinalScore,
     createInitialState,
     startRace,

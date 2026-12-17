@@ -427,6 +427,86 @@ test("calculates distance, time, and finish final score", () => {
   );
 });
 
+test("collects coins and awards coin points", () => {
+  const coin = core.CONFIG.coins[0];
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: coin.worldY + 1,
+    x: coin.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const collected = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(collected.coinsCollected[coin.id], true);
+  assert.equal(collected.score, core.CONFIG.coinPoints);
+  assert.equal(collected.collectibleFeedback.kind, "coin");
+});
+
+test("activates speed boost and respects duration and cooldown", () => {
+  const powerUp = core.CONFIG.powerUps.find(
+    (item) => item.type === "speedBoost",
+  );
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: powerUp.worldY + 1,
+    x: powerUp.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const collected = core.updateRace(initial, {}, 0.1);
+  const status = core.getPowerUpStatus(
+    collected,
+    "speedBoost",
+    collected.elapsed,
+  );
+
+  assert.equal(status.active, true);
+  assert.equal(
+    collected.activePowerUps.speedBoost.activeUntil,
+    collected.elapsed + core.CONFIG.powerUpDuration,
+  );
+  assert.equal(
+    collected.activePowerUps.speedBoost.cooldownUntil,
+    collected.elapsed +
+      core.CONFIG.powerUpDuration +
+      core.CONFIG.powerUpCooldown,
+  );
+});
+
+test("speed boost raises the target speed and resistance reduces currents", () => {
+  const boosted = {
+    ...core.startRace(core.createInitialState()),
+    activePowerUps: {
+      ...core.createInitialState().activePowerUps,
+      speedBoost: {
+        activeUntil: 20,
+        cooldownUntil: 30,
+      },
+    },
+  };
+  let speedResult = boosted;
+  for (let frame = 0; frame < 100; frame += 1) {
+    speedResult = core.updateRace(speedResult, {}, 0.1);
+  }
+  const resistant = {
+    ...core.startRace(core.createInitialState()),
+    worldY: -1000,
+    activePowerUps: {
+      ...core.createInitialState().activePowerUps,
+      currentResistance: {
+        activeUntil: 20,
+        cooldownUntil: 30,
+      },
+    },
+  };
+  const resistanceResult = core.updateRace(resistant, {}, 0.1);
+
+  assert.equal(speedResult.speed, core.CONFIG.powerUpBoostSpeed);
+  assert.ok(
+    resistanceResult.currentVelocityX <
+      core.CONFIG.currents[0].strength,
+  );
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),
