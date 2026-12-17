@@ -144,6 +144,19 @@ The race now includes:
 - Sequential boat unlocking
 - Completed-level-based boat unlock persistence
 
+## Phase 12: Opponent Racing System
+
+The race now includes:
+
+- Three AI-controlled racing boats
+- Easy, medium, and hard opponent difficulties
+- Gate and checkpoint waypoint navigation
+- Current-aware opponent movement
+- Obstacle avoidance behavior
+- Opponent gate passage tracking
+- Live race-position HUD
+- Final race ranking calculation
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

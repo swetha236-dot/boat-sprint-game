@@ -19,6 +19,7 @@
   const scoreElement = document.getElementById("score");
   const personalBestElement = document.getElementById("personal-best");
   const powerUpStatusElement = document.getElementById("power-up-status");
+  const positionElement = document.getElementById("position");
   const levelObjectiveElement = document.getElementById("level-objective");
   const levelButtons = Array.from(document.querySelectorAll("[data-level]"));
   const boatButtons = Array.from(document.querySelectorAll("[data-boat]"));
@@ -216,10 +217,13 @@
         personalBest = state.finalScore;
         savePersonalBest(personalBest);
       }
+      const playerRank = state.ranking.findIndex(
+        (entry) => entry.id === "player",
+      ) + 1;
       setOverlay(
         "FINISH LINE",
         "Race complete!",
-        `You reached the finish in ${core.formatTime(state.finishTime)} seconds. Final score: ${state.finalScore.toLocaleString()}.`,
+        `You reached the finish in ${core.formatTime(state.finishTime)} seconds. Final score: ${state.finalScore.toLocaleString()}. Race position: ${playerRank}/${state.ranking.length}.`,
         "Race Again",
       );
       statusText.textContent = "Race complete";
@@ -255,6 +259,12 @@
       `${state.checkpoints.length}/${level.checkpoints.length}`;
     scoreElement.textContent = core.calculateFinalScore(state).toLocaleString();
     personalBestElement.textContent = personalBest.toLocaleString();
+    const positions = core.getRacePositions(state);
+    const playerPosition = positions.findIndex(
+      (entry) => entry.id === "player",
+    ) + 1;
+    positionElement.textContent =
+      `${playerPosition}/${positions.length}`;
     const speedStatus = core.getPowerUpStatus(
       state,
       "speedBoost",
@@ -1037,6 +1047,35 @@
     context.restore();
   }
 
+  function drawOpponents(cameraY, timestamp) {
+    state.opponents.forEach((opponent, index) => {
+      const y = worldToCanvasY(opponent.worldY, cameraY);
+      if (y < -80 || y > core.CONFIG.canvasHeight + 80) {
+        return;
+      }
+
+      const bob = Math.sin(timestamp * 0.006 + index) * 2;
+      context.save();
+      context.translate(opponent.x, y + bob);
+      context.fillStyle = opponent.color;
+      context.beginPath();
+      context.moveTo(0, -42);
+      context.lineTo(21, -18);
+      context.lineTo(18, 32);
+      context.lineTo(0, 44);
+      context.lineTo(-18, 32);
+      context.lineTo(-21, -18);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#f8fafc";
+      context.font = "800 11px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(opponent.name, 0, 0);
+      context.restore();
+    });
+  }
+
   function draw(timestamp) {
     const cameraY = state.worldY - 160;
     drawRiver(cameraY);
@@ -1051,6 +1090,7 @@
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
     drawBoat(timestamp);
+    drawOpponents(cameraY, timestamp);
     drawGateFeedback(timestamp);
     drawObstacleFeedback();
     drawCollisionEffect(timestamp);

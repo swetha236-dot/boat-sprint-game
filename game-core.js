@@ -316,6 +316,30 @@
     }),
   ]);
 
+  const OPPONENT_DIFFICULTIES = Object.freeze([
+    Object.freeze({
+      id: "easy",
+      name: "Easy",
+      speedMultiplier: 0.82,
+      steeringSkill: 0.65,
+      avoidanceRange: 130,
+    }),
+    Object.freeze({
+      id: "medium",
+      name: "Medium",
+      speedMultiplier: 0.94,
+      steeringSkill: 0.82,
+      avoidanceRange: 170,
+    }),
+    Object.freeze({
+      id: "hard",
+      name: "Hard",
+      speedMultiplier: 1.08,
+      steeringSkill: 1,
+      avoidanceRange: 220,
+    }),
+  ]);
+
   function createGate(id, worldY, center, amplitude, speed, phase, width) {
     return Object.freeze({
       id,
@@ -618,6 +642,8 @@
         currentResistance: { activeUntil: 0, cooldownUntil: 0 },
       },
       collectibleFeedback: null,
+      opponents: [],
+      ranking: [],
       finishTime: null,
     };
   }
@@ -629,7 +655,31 @@
       boatId || state.boatId,
     );
     selected.status = "racing";
+    selected.opponents = createOpponents(selectedLevel.id);
     return selected;
+  }
+
+  function createOpponents(levelId) {
+    const level = getLevel(levelId);
+    const trackWidth = level.trackRight - level.trackLeft;
+    return OPPONENT_DIFFICULTIES.map((difficulty, index) =>
+      Object.freeze({
+        id: `opponent-${difficulty.id}`,
+        name: `${difficulty.name} Rival`,
+        difficulty: difficulty.id,
+        speedMultiplier: difficulty.speedMultiplier,
+        steeringSkill: difficulty.steeringSkill,
+        avoidanceRange: difficulty.avoidanceRange,
+        color: ["#f87171", "#c084fc", "#4ade80"][index],
+        x:
+          level.trackLeft +
+          trackWidth * (0.28 + index * 0.22),
+        worldY: 0,
+        speed: CONFIG.baseSpeed * difficulty.speedMultiplier,
+        finishedAt: null,
+        gateResults: {},
+      }),
+    );
   }
 
   function moveToward(value, target, maximumDelta) {
@@ -866,6 +916,136 @@
     );
   }
 
+  function getOpponentTarget(opponent, level, elapsed) {
+    const nextGate = level.gates.find(
+      (gate) =>
+        gate.worldY < opponent.worldY &&
+        !opponent.gateResults[gate.id],
+    );
+    if (nextGate) {
+      return getGateOpening(nextGate, elapsed).center;
+    }
+
+    const nextCheckpoint = level.checkpoints.find(
+      (checkpoint) => checkpoint.worldY < opponent.worldY,
+    );
+    return nextCheckpoint ? nextCheckpoint.center : CONFIG.canvasWidth / 2;
+  }
+
+  function updateOpponents(state, deltaSeconds) {
+    const level = getLevel(state.levelId);
+    const dt = clamp(Number(deltaSeconds) || 0, 0, 0.1);
+
+    return state.opponents.map((opponent) => {
+      if (opponent.finishedAt !== null) {
+        return opponent;
+      }
+
+      const next = { ...opponent };
+      const current = level.currents.find(
+        (zone) =>
+          next.worldY <= zone.fromY && next.worldY >= zone.toY,
+      );
+      const currentPush = current
+        ? current.direction * current.strength * 0.45
+        : 0;
+      let targetX = getOpponentTarget(next, level, state.elapsed);
+
+      const hazard = level.obstacles.find((obstacle) => {
+        const distanceY = next.worldY - obstacle.worldY;
+        return (
+          distanceY > 0 &&
+          distanceY < next.avoidanceRange &&
+          Math.abs(next.x - getObstaclePosition(obstacle, state.elapsed)) <
+            obstacle.radius + 90
+        );
+      });
+      if (hazard) {
+        const hazardX = getObstaclePosition(hazard, state.elapsed);
+        targetX = next.x < hazardX ? level.trackLeft + 60 : level.trackRight - 60;
+      }
+
+      const direction = clamp(
+        (targetX - next.x) / 120,
+        -1,
+        1,
+      );
+      const steeringRate = 90 * next.steeringSkill;
+      next.x = clamp(
+        next.x +
+          (direction * steeringRate + currentPush) * dt,
+        level.trackLeft + CONFIG.boatRadius,
+        level.trackRight - CONFIG.boatRadius,
+      );
+      next.speed = CONFIG.baseSpeed * next.speedMultiplier;
+      next.worldY -= next.speed * dt;
+
+      level.gates.forEach((gate) => {
+        if (
+          !next.gateResults[gate.id] &&
+          next.worldY <= gate.worldY
+        ) {
+          const opening = getGateOpening(gate, state.elapsed);
+          next.gateResults = {
+            ...next.gateResults,
+            [gate.id]:
+              Math.abs(next.x - opening.center) <
+              opening.width / 2
+                ? "success"
+                : "missed",
+          };
+        }
+      });
+
+      const collision = level.obstacles.find((obstacle) =>
+        isObstacleCollision(obstacle, next.x, next.worldY, state.elapsed),
+      );
+      if (collision) {
+        next.speed *= 0.68;
+      }
+
+      if (next.worldY <= level.finishWorldY) {
+        next.worldY = level.finishWorldY;
+        next.finishedAt = state.elapsed + dt;
+      }
+
+      return next;
+    });
+  }
+
+  function getRacePositions(state) {
+    const playerProgress = getProgress(state);
+    const entries = [
+      {
+        id: "player",
+        name: "You",
+        progress: playerProgress,
+        finishedAt: state.status === "finished" ? state.finishTime : null,
+      },
+      ...state.opponents.map((opponent) => ({
+        id: opponent.id,
+        name: opponent.name,
+        progress: clamp(-opponent.worldY / (CONFIG.startWorldY - getLevel(state.levelId).finishWorldY), 0, 1),
+        finishedAt: opponent.finishedAt,
+      })),
+    ];
+
+    entries.sort((a, b) => {
+      if (a.finishedAt !== null && b.finishedAt !== null) {
+        return a.finishedAt - b.finishedAt;
+      }
+      if (a.finishedAt !== null) {
+        return -1;
+      }
+      if (b.finishedAt !== null) {
+        return 1;
+      }
+      return b.progress - a.progress;
+    });
+
+    return entries;
+  }
+
   function updateRace(state, input, deltaSeconds) {
     if (state.status !== "racing") {
       return state;
@@ -881,6 +1061,7 @@
     const up = Boolean(input && input.up);
     const down = Boolean(input && input.down);
     const previousX = next.x;
+    next.opponents = updateOpponents(next, dt);
 
     const targetSteering = left === right ? 0 : left ? -1 : 1;
     const speedBoostActive = getPowerUpStatus(
@@ -1215,6 +1396,7 @@
       next.status = "finished";
       next.finishTime = next.elapsed;
       next.finalScore = calculateFinalScore(next);
+      next.ranking = getRacePositions(next);
     } else if (next.remaining <= 0) {
       next.remaining = 0;
       next.status = "timeout";
@@ -1235,6 +1417,7 @@
 
   return {
     CONFIG,
+    OPPONENT_DIFFICULTIES,
     BOATS,
     getBoat,
     isBoatUnlocked,
@@ -1261,6 +1444,9 @@
     startRace,
     updateRace,
     getProgress,
+    createOpponents,
+    updateOpponents,
+    getRacePositions,
     formatTime,
   };
 });

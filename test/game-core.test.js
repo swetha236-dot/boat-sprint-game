@@ -636,6 +636,57 @@ test("starts a race with selected boat attributes", () => {
   assert.equal(race.speed, 0);
 });
 
+test("creates three opponents with different difficulty settings", () => {
+  const opponents = core.createOpponents("level-1");
+
+  assert.equal(opponents.length, 3);
+  assert.equal(opponents[0].difficulty, "easy");
+  assert.ok(opponents[2].speedMultiplier > opponents[0].speedMultiplier);
+  assert.ok(opponents[2].steeringSkill > opponents[0].steeringSkill);
+});
+
+test("moves opponents through current-aware waypoint navigation", () => {
+  const race = core.startRace(
+    core.createInitialState(),
+    "level-1",
+    "sprinter",
+  );
+  const initialOpponent = race.opponents[0];
+  const updated = core.updateOpponents(race, 0.1);
+  const opponent = updated[0];
+
+  assert.ok(opponent.worldY < initialOpponent.worldY);
+  assert.ok(opponent.x !== initialOpponent.x);
+  assert.ok(opponent.speed > 0);
+});
+
+test("calculates live race positions and final ranking", () => {
+  const race = {
+    ...core.startRace(
+      core.createInitialState(),
+      "level-1",
+      "sprinter",
+    ),
+    worldY: -1000,
+  };
+  race.opponents = race.opponents.map((opponent, index) => ({
+    ...opponent,
+    worldY: -500 - index * 100,
+  }));
+
+  const positions = core.getRacePositions(race);
+  assert.equal(positions.length, 4);
+  assert.equal(positions[0].id, "player");
+
+  const finished = {
+    ...race,
+    status: "finished",
+    finishTime: 20,
+  };
+  const finalPositions = core.getRacePositions(finished);
+  assert.equal(finalPositions[0].id, "player");
+});
+
 test("fails a level when its objective is incomplete", () => {
   const level = core.getLevel("level-2");
   const initial = {
