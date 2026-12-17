@@ -30,6 +30,12 @@
     lateralDeceleration: 285,
     turnResponse: 7,
     boatRadius: 28,
+    currents: Object.freeze([
+      Object.freeze({ fromY: -850, toY: -1450, direction: 1, strength: 55, type: "weak" }),
+      Object.freeze({ fromY: -2050, toY: -2750, direction: -1, strength: 125, type: "strong" }),
+      Object.freeze({ fromY: -3400, toY: -4100, direction: -1, strength: 70, type: "weak" }),
+      Object.freeze({ fromY: -5000, toY: -5800, direction: 1, strength: 140, type: "strong" }),
+    ]),
   });
 
   function clamp(value, minimum, maximum) {
@@ -45,6 +51,7 @@
       x: CONFIG.canvasWidth / 2,
       speed: CONFIG.minSpeed,
       velocityX: 0,
+      currentVelocityX: 0,
       steering: 0,
       finishTime: null,
     };
@@ -61,6 +68,12 @@
       return Math.min(value + maximumDelta, target);
     }
     return Math.max(value - maximumDelta, target);
+  }
+
+  function getCurrentAt(worldY) {
+    return CONFIG.currents.find(
+      (current) => worldY <= current.fromY && worldY >= current.toY,
+    ) || null;
   }
 
   function updateRace(state, input, deltaSeconds) {
@@ -112,9 +125,18 @@
       lateralRate * dt,
     );
 
+    const current = getCurrentAt(next.worldY);
+    next.currentVelocityX = current
+      ? current.direction * current.strength
+      : 0;
+
     const boundaryLeft = CONFIG.trackLeft + CONFIG.boatRadius;
     const boundaryRight = CONFIG.trackRight - CONFIG.boatRadius;
-    next.x = clamp(next.x + next.velocityX * dt, boundaryLeft, boundaryRight);
+    next.x = clamp(
+      next.x + (next.velocityX + next.currentVelocityX) * dt,
+      boundaryLeft,
+      boundaryRight,
+    );
     if (next.x === boundaryLeft || next.x === boundaryRight) {
       next.velocityX = 0;
     }
@@ -148,6 +170,7 @@
     CONFIG,
     clamp,
     moveToward,
+    getCurrentAt,
     createInitialState,
     startRace,
     updateRace,

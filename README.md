@@ -27,6 +27,18 @@ The movement model now adds:
 - River-safe hull boundaries
 - Animated boat bobbing and speed-responsive wake trails
 
+## Phase 3: Water Current Mechanics
+
+The river now adds:
+
+- Animated, direction-aware flowing water
+- Weak and strong current zones
+- Different current strengths and directions
+- Physical lateral current influence on the boat
+- Opposite steering as a way to counteract currents
+- Dashed orange/blue current indicators and directional arrows
+- A live current-strength HUD readout
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

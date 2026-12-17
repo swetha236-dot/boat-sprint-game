@@ -11,6 +11,7 @@
   const startButton = document.getElementById("start-button");
   const timerElement = document.getElementById("timer");
   const distanceElement = document.getElementById("distance");
+  const currentElement = document.getElementById("current");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -68,6 +69,10 @@
   function updateHud() {
     timerElement.textContent = core.formatTime(state.remaining);
     distanceElement.textContent = `${Math.round(core.getProgress(state) * 100)}%`;
+    const current = core.getCurrentAt(state.worldY);
+    currentElement.textContent = current
+      ? `${current.type.toUpperCase()} ${current.direction > 0 ? "→" : "←"}`
+      : "CALM";
   }
 
   function updateInput(key, isPressed) {
@@ -180,6 +185,7 @@
         } else {
           context.lineTo(x, waveY);
         }
+
       }
       context.stroke();
     }
@@ -200,6 +206,75 @@
       context.arc(trackRight + 38, y + 28, 20, 0, Math.PI * 2);
       context.fill();
     }
+  }
+
+  function drawCurrentZones(cameraY, timestamp) {
+    const trackWidth = core.CONFIG.trackRight - core.CONFIG.trackLeft;
+    const phase = timestamp * 0.002;
+
+    core.CONFIG.currents.forEach((current) => {
+      const top = worldToCanvasY(current.toY, cameraY);
+      const bottom = worldToCanvasY(current.fromY, cameraY);
+      const visibleTop = Math.max(-50, Math.min(core.CONFIG.canvasHeight + 50, top));
+      const visibleBottom = Math.max(-50, Math.min(core.CONFIG.canvasHeight + 50, bottom));
+
+      if (visibleBottom < 0 || visibleTop > core.CONFIG.canvasHeight) {
+        return;
+      }
+
+      const zoneHeight = Math.max(0, visibleBottom - visibleTop);
+      const danger = current.type === "strong";
+      context.fillStyle = danger
+        ? "rgba(249, 115, 22, 0.16)"
+        : "rgba(56, 189, 248, 0.12)";
+      context.fillRect(core.CONFIG.trackLeft, visibleTop, trackWidth, zoneHeight);
+
+      context.strokeStyle = danger
+        ? "rgba(253, 186, 116, 0.78)"
+        : "rgba(186, 230, 253, 0.58)";
+      context.lineWidth = danger ? 3 : 2;
+      context.setLineDash([12, 10]);
+      context.strokeRect(
+        core.CONFIG.trackLeft + 8,
+        visibleTop + 8,
+        trackWidth - 16,
+        Math.max(0, zoneHeight - 16),
+      );
+      context.setLineDash([]);
+
+      const arrowDirection = current.direction;
+      const arrowSpacing = 74;
+      const arrowOffset =
+        ((phase * current.strength * 0.18) % arrowSpacing + arrowSpacing) % arrowSpacing;
+      context.fillStyle = danger ? "#fed7aa" : "#bae6fd";
+      context.font = "900 28px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+
+      for (
+        let y = visibleTop + arrowOffset;
+        y < visibleBottom;
+        y += arrowSpacing
+      ) {
+        context.fillText(
+          arrowDirection > 0 ? "→" : "←",
+          core.CONFIG.canvasWidth / 2,
+          y,
+        );
+      }
+
+      if (zoneHeight > 45) {
+        context.fillStyle = danger ? "#ffedd5" : "#e0f2fe";
+        context.font = "800 13px system-ui";
+        context.textAlign = "center";
+        context.textBaseline = "alphabetic";
+        context.fillText(
+          `${current.type.toUpperCase()} CURRENT`,
+          core.CONFIG.canvasWidth / 2,
+          visibleTop + 28,
+        );
+      }
+    });
   }
 
   function drawRaceLine(worldY, cameraY, label, color) {
@@ -295,6 +370,7 @@
   function draw(timestamp) {
     const cameraY = state.worldY - 160;
     drawRiver(cameraY);
+    drawCurrentZones(cameraY, timestamp);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
     drawWake(timestamp);

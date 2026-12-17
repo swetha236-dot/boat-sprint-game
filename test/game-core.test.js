@@ -67,6 +67,47 @@ test("brakes smoothly to a complete stop", () => {
   assert.equal(state.speed, core.CONFIG.minSpeed);
 });
 
+test("detects weak and strong current zones", () => {
+  const weak = core.getCurrentAt(-1000);
+  const strong = core.getCurrentAt(-2300);
+
+  assert.equal(weak.type, "weak");
+  assert.equal(weak.direction, 1);
+  assert.equal(strong.type, "strong");
+  assert.equal(strong.direction, -1);
+  assert.equal(core.getCurrentAt(-1800), null);
+});
+
+test("physically pushes the boat with the active current", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: -1000,
+  };
+  const pushed = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(pushed.currentVelocityX, 55);
+  assert.ok(pushed.x > initial.x);
+});
+
+test("opposite steering can counteract a current", () => {
+  let withoutCounter = {
+    ...core.startRace(core.createInitialState()),
+    worldY: -2300,
+  };
+  let withCounter = {
+    ...core.startRace(core.createInitialState()),
+    worldY: -2300,
+  };
+
+  for (let frame = 0; frame < 30; frame += 1) {
+    withoutCounter = core.updateRace(withoutCounter, {}, 0.1);
+    withCounter = core.updateRace(withCounter, { right: true }, 0.1);
+  }
+
+  assert.ok(withCounter.x > withoutCounter.x);
+  assert.ok(withCounter.x > 480);
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),
