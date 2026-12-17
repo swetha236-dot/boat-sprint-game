@@ -32,6 +32,12 @@
     boatRadius: 28,
     obstaclePenalty: 2,
     collisionSpeed: 95,
+    maxHealth: 100,
+    collisionCooldown: 0.8,
+    recoveryDuration: 1.2,
+    obstacleDamage: 10,
+    bankDamage: 8,
+    gateDamage: 15,
     obstacles: Object.freeze([
       Object.freeze({
         id: "log-1",
@@ -176,6 +182,10 @@
       gateFeedback: null,
       obstacleHits: {},
       obstacleFeedback: null,
+      health: CONFIG.maxHealth,
+      collisionCooldownUntil: 0,
+      recoveryUntil: 0,
+      collisionFeedback: null,
       finishTime: null,
     };
   }
@@ -228,20 +238,104 @@
 
   function isObstacleCollision(obstacle, boatX, boatWorldY, elapsed) {
     const obstacleX = getObstaclePosition(obstacle, elapsed);
-    const worldDistance = Math.abs(boatWorldY - obstacle.worldY);
 
     if (obstacle.type === "barrier") {
-      const halfBarrierWidth = obstacle.width / 2;
-      const halfBarrierHeight = obstacle.height / 2;
-      return (
-        Math.abs(boatX - obstacleX) <= halfBarrierWidth + CONFIG.boatRadius &&
-        worldDistance <= halfBarrierHeight + CONFIG.boatRadius
+      return isCircleRectCollision(
+        boatX,
+        boatWorldY,
+        CONFIG.boatRadius,
+        obstacleX,
+        obstacle.worldY,
+        obstacle.width,
+        obstacle.height,
       );
     }
 
+    const distanceX = boatX - obstacleX;
+    const distanceY = boatWorldY - obstacle.worldY;
+    const collisionDistance = obstacle.radius + CONFIG.boatRadius;
     return (
-      Math.abs(boatX - obstacleX) <= obstacle.radius + CONFIG.boatRadius &&
-      worldDistance <= obstacle.radius + CONFIG.boatRadius
+      distanceX * distanceX + distanceY * distanceY <=
+      collisionDistance * collisionDistance
+    );
+  }
+
+  function isCircleRectCollision(
+    circleX,
+    circleY,
+    radius,
+    rectX,
+    rectY,
+    rectWidth,
+    rectHeight,
+  ) {
+    const nearestX = clamp(
+      circleX,
+      rectX - rectWidth / 2,
+      rectX + rectWidth / 2,
+    );
+    const nearestY = clamp(
+      circleY,
+      rectY - rectHeight / 2,
+      rectY + rectHeight / 2,
+    );
+    const distanceX = circleX - nearestX;
+    const distanceY = circleY - nearestY;
+    return distanceX * distanceX + distanceY * distanceY <= radius * radius;
+  }
+
+  function applyCollision(state, source, damage, now) {
+    if (now < state.collisionCooldownUntil || now < state.recoveryUntil) {
+      return state;
+    }
+
+    const next = {
+      ...state,
+      health: Math.max(0, state.health - damage),
+      collisionCooldownUntil: now + CONFIG.collisionCooldown,
+      recoveryUntil: now + CONFIG.recoveryDuration,
+      speed: Math.min(state.speed, CONFIG.collisionSpeed),
+      collisionFeedback: {
+        source,
+        damage,
+        expiresAt: now + 0.7,
+      },
+    };
+
+    if (next.health <= 0) {
+      next.status = "wrecked";
+    }
+
+    return next;
+  }
+
+  function isGateCollision(gate, boatX, boatWorldY, elapsed) {
+    const opening = getGateOpening(gate, elapsed);
+    const leftWidth = opening.left - CONFIG.trackLeft;
+    const rightWidth = CONFIG.trackRight - opening.right;
+    const leftCenter = (CONFIG.trackLeft + opening.left) / 2;
+    const rightCenter = (opening.right + CONFIG.trackRight) / 2;
+    const barHeight = 14;
+
+    return (
+      isCircleRectCollision(
+        boatX,
+        boatWorldY,
+        CONFIG.boatRadius,
+        leftCenter,
+        gate.worldY,
+        leftWidth,
+        barHeight,
+      ) ||
+      isCircleRectCollision(
+        boatX,
+        boatWorldY,
+        CONFIG.boatRadius,
+        rightCenter,
+        gate.worldY,
+        rightWidth,
+        barHeight,
+      )
     );
   }
 
@@ -257,6 +351,7 @@
     const right = Boolean(input && input.right);
     const up = Boolean(input && input.up);
     const down = Boolean(input && input.down);
+    const previousX = next.x;
 
     const targetSteering = left === right ? 0 : left ? -1 : 1;
     const targetSpeed = up
@@ -311,6 +406,19 @@
       next.velocityX = 0;
     }
 
+    if (
+      previousX !== next.x &&
+      (next.x === boundaryLeft || next.x === boundaryRight)
+    ) {
+      const bankCollision = applyCollision(
+        next,
+        "riverbank",
+        CONFIG.bankDamage,
+        next.elapsed,
+      );
+      Object.assign(next, bankCollision);
+    }
+
     next.worldY -= next.speed * dt;
     next.elapsed += dt;
     next.remaining = Math.max(0, CONFIG.raceTime - next.elapsed);
@@ -324,6 +432,12 @@
     ) {
       next.obstacleFeedback = null;
     }
+    if (
+      next.collisionFeedback &&
+      next.elapsed >= next.collisionFeedback.expiresAt
+    ) {
+      next.collisionFeedback = null;
+    }
 
     CONFIG.gates.forEach((gate) => {
       if (
@@ -334,10 +448,13 @@
         return;
       }
 
-      const opening = getGateOpening(gate, next.elapsed);
-      const success =
-        Math.abs(next.x - opening.center) <=
-        opening.width / 2 - CONFIG.boatRadius;
+      const gateCollision = isGateCollision(
+        gate,
+        next.x,
+        next.worldY,
+        next.elapsed,
+      );
+      const success = !gateCollision;
 
       next.gateResults = {
         ...next.gateResults,
@@ -356,6 +473,14 @@
           0,
           next.remaining - CONFIG.gateMissPenalty,
         );
+
+        const gateCollision = applyCollision(
+          next,
+          gate.id,
+          CONFIG.gateDamage,
+          next.elapsed,
+        );
+        Object.assign(next, gateCollision);
       }
     });
 
@@ -381,7 +506,19 @@
         message: `OBSTACLE HIT! -${CONFIG.obstaclePenalty} SEC`,
         expiresAt: next.elapsed + 1.2,
       };
+
+      const obstacleCollision = applyCollision(
+        next,
+        obstacle.id,
+        CONFIG.obstacleDamage,
+        next.elapsed,
+      );
+      Object.assign(next, obstacleCollision);
     });
+
+    if (next.status === "wrecked") {
+      return next;
+    }
 
     if (next.worldY <= CONFIG.finishWorldY) {
       next.worldY = CONFIG.finishWorldY;
@@ -412,6 +549,9 @@
     getGateOpening,
     getObstaclePosition,
     isObstacleCollision,
+    isCircleRectCollision,
+    applyCollision,
+    isGateCollision,
     createInitialState,
     startRace,
     updateRace,

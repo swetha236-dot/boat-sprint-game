@@ -174,6 +174,26 @@ test("detects static and moving obstacle positions", () => {
   );
 });
 
+test("uses circle-accurate obstacle collision geometry", () => {
+  const log = core.CONFIG.obstacles.find(
+    (obstacle) => obstacle.id === "log-1",
+  );
+
+  assert.equal(
+    core.isObstacleCollision(log, log.center, log.worldY, 0),
+    true,
+  );
+  assert.equal(
+    core.isObstacleCollision(
+      log,
+      log.center + log.radius + core.CONFIG.boatRadius + 1,
+      log.worldY,
+      0,
+    ),
+    false,
+  );
+});
+
 test("collides with a floating log and applies a one-time penalty", () => {
   const log = core.CONFIG.obstacles.find(
     (obstacle) => obstacle.id === "log-1",
@@ -206,6 +226,59 @@ test("includes a narrow passage made from paired barriers", () => {
   assert.equal(passage.length, 2);
   assert.ok(passage[0].center < passage[1].center);
   assert.ok(passage[1].center - passage[0].center < 400);
+});
+
+test("applies health damage with cooldown and recovery", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    speed: core.CONFIG.baseSpeed,
+  };
+  const hit = core.applyCollision(initial, "test", 10, 0);
+  const repeated = core.applyCollision(hit, "test", 10, 0.2);
+  const recovered = core.applyCollision(hit, "test", 10, 2);
+
+  assert.equal(hit.health, 90);
+  assert.equal(repeated.health, 90);
+  assert.equal(recovered.health, 80);
+  assert.ok(hit.recoveryUntil > hit.collisionCooldownUntil);
+});
+
+test("detects riverbank collisions and applies bank damage", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    x: core.CONFIG.trackRight - core.CONFIG.boatRadius - 0.1,
+    velocityX: core.CONFIG.maxLateralSpeed,
+  };
+  const hit = core.updateRace(initial, { right: true }, 0.1);
+
+  assert.equal(hit.health, core.CONFIG.maxHealth - core.CONFIG.bankDamage);
+  assert.equal(hit.collisionFeedback.source, "riverbank");
+});
+
+test("detects a moving gate collision outside the opening", () => {
+  const gate = core.CONFIG.gates[0];
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: gate.worldY + 1,
+    x: core.CONFIG.trackLeft + core.CONFIG.boatRadius,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const hit = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(hit.gateResults[gate.id], "missed");
+  assert.equal(hit.health, core.CONFIG.maxHealth - core.CONFIG.gateDamage);
+  assert.equal(hit.collisionFeedback.source, gate.id);
+});
+
+test("wrecked boats end the race", () => {
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    health: 5,
+  };
+  const wrecked = core.applyCollision(initial, "test", 10, 0);
+
+  assert.equal(wrecked.status, "wrecked");
+  assert.equal(wrecked.health, 0);
 });
 
 test("finishes when the boat reaches the finish world position", () => {

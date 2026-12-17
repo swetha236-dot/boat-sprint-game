@@ -14,6 +14,7 @@
   const currentElement = document.getElementById("current");
   const gatesElement = document.getElementById("gates");
   const hitsElement = document.getElementById("hits");
+  const healthElement = document.getElementById("health");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -27,6 +28,35 @@
   let state = core.createInitialState();
   let lastFrameTime = 0;
   let animationFrame = 0;
+  let audioContext = null;
+
+  function ensureAudioContext() {
+    if (!audioContext) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioContext;
+  }
+
+  function playCollisionSound() {
+    const audio = ensureAudioContext();
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = "sawtooth";
+    oscillator.frequency.setValueAtTime(110, audio.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      48,
+      audio.currentTime + 0.16,
+    );
+    gain.gain.setValueAtTime(0.12, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audio.currentTime + 0.18,
+    );
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start();
+    oscillator.stop(audio.currentTime + 0.19);
+  }
 
   function setOverlay(kicker, title, text, buttonText) {
     overlayKicker.textContent = kicker;
@@ -41,6 +71,7 @@
   }
 
   function startRace() {
+    ensureAudioContext();
     state = core.startRace(state);
     lastFrameTime = performance.now();
     hideOverlay();
@@ -49,7 +80,15 @@
   }
 
   function showRaceResult() {
-    if (state.status === "finished") {
+    if (state.status === "wrecked") {
+      setOverlay(
+        "BOAT DAMAGED",
+        "Boat wrecked!",
+        `Your boat took too much damage. Health reached zero after ${core.formatTime(state.elapsed)} seconds.`,
+        "Try Again",
+      );
+      statusText.textContent = "Boat wrecked";
+    } else if (state.status === "finished") {
       setOverlay(
         "FINISH LINE",
         "Race complete!",
@@ -80,6 +119,10 @@
     ).length;
     gatesElement.textContent = `${clearedGates}/${core.CONFIG.gates.length}`;
     hitsElement.textContent = Object.keys(state.obstacleHits).length;
+    healthElement.textContent =
+      state.elapsed < state.recoveryUntil
+        ? `${state.health}% REC`
+        : `${state.health}%`;
 
     if (state.obstacleFeedback) {
       statusText.textContent = state.obstacleFeedback.message;
@@ -453,6 +496,28 @@
     context.restore();
   }
 
+  function drawCollisionEffect(timestamp) {
+    const feedback = state.collisionFeedback;
+    if (!feedback) {
+      return;
+    }
+
+    const pulse = 1 + Math.sin(timestamp * 0.03) * 0.12;
+    context.save();
+    context.translate(state.x, core.CONFIG.canvasHeight / 2 + 160);
+    context.scale(pulse, pulse);
+    context.strokeStyle = "rgba(254, 202, 202, 0.95)";
+    context.lineWidth = 5;
+    context.beginPath();
+    context.arc(0, 0, 42, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "rgba(251, 146, 60, 0.42)";
+    context.beginPath();
+    context.arc(0, 0, 31, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   function drawGates(cameraY, timestamp) {
     core.CONFIG.gates.forEach((gate) => {
       const y = worldToCanvasY(gate.worldY, cameraY);
@@ -630,6 +695,7 @@
     drawBoat(timestamp);
     drawGateFeedback(timestamp);
     drawObstacleFeedback();
+    drawCollisionEffect(timestamp);
   }
 
   function frame(timestamp) {
@@ -641,10 +707,18 @@
     lastFrameTime = timestamp;
 
     if (state.status === "racing") {
+      const previousHealth = state.health;
       state = core.updateRace(state, input, deltaSeconds);
+      if (state.health < previousHealth) {
+        playCollisionSound();
+      }
       updateHud();
 
-      if (state.status === "finished" || state.status === "timeout") {
+      if (
+        state.status === "finished" ||
+        state.status === "timeout" ||
+        state.status === "wrecked"
+      ) {
         showRaceResult();
       }
     }

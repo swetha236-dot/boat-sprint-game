@@ -63,6 +63,20 @@ The river now includes:
 - Yellow warning markers for upcoming dangerous obstacles
 - Obstacle hit tracking and visual collision feedback
 
+## Phase 6: Advanced Collision Mechanics
+
+The collision model now adds:
+
+- Hull-accurate boat-to-obstacle collision checks
+- Riverbank collision detection
+- Moving gate-bar collision checks
+- Boat health and damage
+- Temporary post-hit recovery and collision cooldown
+- Repeated-hit prevention
+- Reduced speed after collisions
+- Collision pulse animations
+- Web Audio collision sound effects
+
 ## Run locally
 
 Serve the repository with any static web server. For example:
