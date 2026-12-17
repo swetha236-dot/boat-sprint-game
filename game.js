@@ -13,6 +13,7 @@
   const distanceElement = document.getElementById("distance");
   const currentElement = document.getElementById("current");
   const gatesElement = document.getElementById("gates");
+  const hitsElement = document.getElementById("hits");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -78,8 +79,11 @@
       (result) => result === "success",
     ).length;
     gatesElement.textContent = `${clearedGates}/${core.CONFIG.gates.length}`;
+    hitsElement.textContent = Object.keys(state.obstacleHits).length;
 
-    if (state.gateFeedback) {
+    if (state.obstacleFeedback) {
+      statusText.textContent = state.obstacleFeedback.message;
+    } else if (state.gateFeedback) {
       statusText.textContent = state.gateFeedback.message;
     } else {
       statusText.textContent =
@@ -304,6 +308,151 @@
     context.fillText(label, core.CONFIG.canvasWidth / 2, y - 18);
   }
 
+  function drawObstacleWarning(x, y) {
+    const warningY = y - 74;
+    context.save();
+    context.translate(x, warningY);
+    context.fillStyle = "#facc15";
+    context.shadowColor = "#facc15";
+    context.shadowBlur = 14;
+    context.beginPath();
+    context.moveTo(0, -18);
+    context.lineTo(18, 14);
+    context.lineTo(-18, 14);
+    context.closePath();
+    context.fill();
+    context.shadowBlur = 0;
+    context.fillStyle = "#422006";
+    context.font = "900 22px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText("!", 0, 5);
+    context.restore();
+  }
+
+  function drawObstacles(cameraY, timestamp) {
+    core.CONFIG.obstacles.forEach((obstacle) => {
+      const y = worldToCanvasY(obstacle.worldY, cameraY);
+      if (y < -90 || y > core.CONFIG.canvasHeight + 90) {
+        return;
+      }
+
+      const x = core.getObstaclePosition(obstacle, state.elapsed);
+      const hit = state.obstacleHits[obstacle.id];
+      const upcoming =
+        !hit &&
+        state.worldY > obstacle.worldY &&
+        state.worldY - obstacle.worldY < 700;
+      const bob = Math.sin(timestamp * 0.004 + obstacle.worldY) * 3;
+
+      context.save();
+      context.translate(x, y + bob);
+
+      if (obstacle.type === "log") {
+        context.rotate(-0.18);
+        context.fillStyle = "#78350f";
+        context.strokeStyle = "#451a03";
+        context.lineWidth = 4;
+        context.beginPath();
+        context.roundRect(-34, -13, 68, 26, 12);
+        context.fill();
+        context.stroke();
+        context.fillStyle = "#f59e0b";
+        context.beginPath();
+        context.arc(25, 0, 8, 0, Math.PI * 2);
+        context.fill();
+      } else if (obstacle.type === "rock") {
+        context.fillStyle = "#64748b";
+        context.strokeStyle = "#334155";
+        context.lineWidth = 4;
+        context.beginPath();
+        context.moveTo(-35, 18);
+        context.lineTo(-25, -25);
+        context.lineTo(10, -34);
+        context.lineTo(34, -8);
+        context.lineTo(28, 28);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      } else if (obstacle.type === "buoy") {
+        context.fillStyle = "#f97316";
+        context.strokeStyle = "#fff7ed";
+        context.lineWidth = 4;
+        context.beginPath();
+        context.arc(0, 0, obstacle.radius, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = "#fff7ed";
+        context.fillRect(-4, -34, 8, 24);
+        context.beginPath();
+        context.moveTo(0, -38);
+        context.lineTo(13, -24);
+        context.lineTo(-13, -24);
+        context.closePath();
+        context.fill();
+      } else {
+        context.fillStyle = "#ef4444";
+        context.fillRect(
+          -obstacle.width / 2,
+          -obstacle.height / 2,
+          obstacle.width,
+          obstacle.height,
+        );
+        context.fillStyle = "#f8fafc";
+        const stripeWidth = 22;
+        for (
+          let stripeX = -obstacle.width / 2;
+          stripeX < obstacle.width / 2;
+          stripeX += stripeWidth * 2
+        ) {
+          context.save();
+          context.beginPath();
+          context.rect(
+            stripeX,
+            -obstacle.height / 2,
+            stripeWidth,
+            obstacle.height,
+          );
+          context.clip();
+          context.translate(stripeX, 0);
+          context.rotate(-0.65);
+          context.fillRect(-18, -34, 18, 68);
+          context.restore();
+        }
+      }
+
+      context.restore();
+      if (upcoming) {
+        drawObstacleWarning(x, y);
+      }
+    });
+  }
+
+  function drawObstacleFeedback() {
+    const feedback = state.obstacleFeedback;
+    if (!feedback) {
+      return;
+    }
+
+    const remaining = feedback.expiresAt - state.elapsed;
+    const alpha = core.clamp(remaining / 0.35, 0, 1);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle = "rgba(153, 27, 27, 0.94)";
+    context.fillRect(
+      core.CONFIG.canvasWidth / 2 - 130,
+      52,
+      260,
+      54,
+    );
+    context.fillStyle = "#f8fafc";
+    context.font = "900 20px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(feedback.message, core.CONFIG.canvasWidth / 2, 79);
+    context.restore();
+  }
+
   function drawGates(cameraY, timestamp) {
     core.CONFIG.gates.forEach((gate) => {
       const y = worldToCanvasY(gate.worldY, cameraY);
@@ -475,10 +624,12 @@
     drawCurrentZones(cameraY, timestamp);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
+    drawObstacles(cameraY, timestamp);
     drawGates(cameraY, timestamp);
     drawWake(timestamp);
     drawBoat(timestamp);
     drawGateFeedback(timestamp);
+    drawObstacleFeedback();
   }
 
   function frame(timestamp) {

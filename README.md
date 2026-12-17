@@ -50,6 +50,19 @@ The race now includes:
 - Gate clear/missed visual feedback
 - Gate state and cleared-gate HUD tracking
 
+## Phase 5: Obstacle System
+
+The river now includes:
+
+- Floating logs, rocks, buoys, and barriers
+- Static and moving obstacle placements
+- A narrow two-barrier river passage
+- Moving obstacle trajectories
+- Hull collision detection
+- One-time collision time penalties and speed loss
+- Yellow warning markers for upcoming dangerous obstacles
+- Obstacle hit tracking and visual collision feedback
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

@@ -159,6 +159,55 @@ test("penalizes a missed gate and reports the feedback", () => {
   );
 });
 
+test("detects static and moving obstacle positions", () => {
+  const staticObstacle = core.CONFIG.obstacles.find(
+    (obstacle) => obstacle.id === "rock-1",
+  );
+  const movingObstacle = core.CONFIG.obstacles.find(
+    (obstacle) => obstacle.id === "buoy-1",
+  );
+
+  assert.equal(core.getObstaclePosition(staticObstacle, 8), staticObstacle.center);
+  assert.notEqual(
+    core.getObstaclePosition(movingObstacle, 0),
+    core.getObstaclePosition(movingObstacle, 1),
+  );
+});
+
+test("collides with a floating log and applies a one-time penalty", () => {
+  const log = core.CONFIG.obstacles.find(
+    (obstacle) => obstacle.id === "log-1",
+  );
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: log.worldY + 1,
+    x: log.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const hit = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(hit.obstacleHits[log.id], true);
+  assert.equal(hit.obstacleFeedback.kind, "collision");
+  assert.equal(hit.speed, core.CONFIG.collisionSpeed);
+  assert.ok(
+    hit.remaining <
+      core.CONFIG.raceTime - 0.1 - core.CONFIG.obstaclePenalty + 0.001,
+  );
+
+  const secondHit = core.updateRace(hit, {}, 0.1);
+  assert.equal(Object.keys(secondHit.obstacleHits).length, 1);
+});
+
+test("includes a narrow passage made from paired barriers", () => {
+  const passage = core.CONFIG.obstacles.filter(
+    (obstacle) => obstacle.passageId === "narrow-passage",
+  );
+
+  assert.equal(passage.length, 2);
+  assert.ok(passage[0].center < passage[1].center);
+  assert.ok(passage[1].center - passage[0].center < 400);
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),

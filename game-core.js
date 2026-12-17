@@ -30,6 +30,78 @@
     lateralDeceleration: 285,
     turnResponse: 7,
     boatRadius: 28,
+    obstaclePenalty: 2,
+    collisionSpeed: 95,
+    obstacles: Object.freeze([
+      Object.freeze({
+        id: "log-1",
+        type: "log",
+        worldY: -620,
+        center: 335,
+        radius: 30,
+        motion: "static",
+      }),
+      Object.freeze({
+        id: "rock-1",
+        type: "rock",
+        worldY: -1650,
+        center: 625,
+        radius: 34,
+        motion: "static",
+      }),
+      Object.freeze({
+        id: "buoy-1",
+        type: "buoy",
+        worldY: -3050,
+        center: 480,
+        amplitude: 130,
+        speed: 1.2,
+        phase: 0.4,
+        radius: 24,
+        motion: "moving",
+      }),
+      Object.freeze({
+        id: "barrier-1",
+        type: "barrier",
+        worldY: -4450,
+        center: 320,
+        width: 155,
+        height: 38,
+        motion: "static",
+      }),
+      Object.freeze({
+        id: "barrier-2",
+        type: "barrier",
+        worldY: -4900,
+        center: 620,
+        amplitude: 135,
+        speed: 1.6,
+        phase: 1.8,
+        width: 150,
+        height: 38,
+        motion: "moving",
+      }),
+      Object.freeze({
+        id: "passage-left",
+        type: "barrier",
+        worldY: -6250,
+        center: 300,
+        width: 180,
+        height: 42,
+        motion: "static",
+        passageId: "narrow-passage",
+      }),
+      Object.freeze({
+        id: "passage-right",
+        type: "barrier",
+        worldY: -6250,
+        center: 660,
+        width: 180,
+        height: 42,
+        motion: "static",
+        passageId: "narrow-passage",
+      }),
+    ]),
     gateMissPenalty: 3,
     gates: Object.freeze([
       Object.freeze({
@@ -102,6 +174,8 @@
       steering: 0,
       gateResults: {},
       gateFeedback: null,
+      obstacleHits: {},
+      obstacleFeedback: null,
       finishTime: null,
     };
   }
@@ -140,6 +214,35 @@
       right: center + halfWidth,
       width,
     };
+  }
+
+  function getObstaclePosition(obstacle, elapsed) {
+    if (obstacle.motion === "static") {
+      return obstacle.center;
+    }
+    return (
+      obstacle.center +
+      Math.sin(elapsed * obstacle.speed + obstacle.phase) * obstacle.amplitude
+    );
+  }
+
+  function isObstacleCollision(obstacle, boatX, boatWorldY, elapsed) {
+    const obstacleX = getObstaclePosition(obstacle, elapsed);
+    const worldDistance = Math.abs(boatWorldY - obstacle.worldY);
+
+    if (obstacle.type === "barrier") {
+      const halfBarrierWidth = obstacle.width / 2;
+      const halfBarrierHeight = obstacle.height / 2;
+      return (
+        Math.abs(boatX - obstacleX) <= halfBarrierWidth + CONFIG.boatRadius &&
+        worldDistance <= halfBarrierHeight + CONFIG.boatRadius
+      );
+    }
+
+    return (
+      Math.abs(boatX - obstacleX) <= obstacle.radius + CONFIG.boatRadius &&
+      worldDistance <= obstacle.radius + CONFIG.boatRadius
+    );
   }
 
   function updateRace(state, input, deltaSeconds) {
@@ -215,6 +318,12 @@
     if (next.gateFeedback && next.elapsed >= next.gateFeedback.expiresAt) {
       next.gateFeedback = null;
     }
+    if (
+      next.obstacleFeedback &&
+      next.elapsed >= next.obstacleFeedback.expiresAt
+    ) {
+      next.obstacleFeedback = null;
+    }
 
     CONFIG.gates.forEach((gate) => {
       if (
@@ -250,6 +359,30 @@
       }
     });
 
+    CONFIG.obstacles.forEach((obstacle) => {
+      if (
+        next.obstacleHits[obstacle.id] ||
+        !isObstacleCollision(obstacle, next.x, next.worldY, next.elapsed)
+      ) {
+        return;
+      }
+
+      next.obstacleHits = {
+        ...next.obstacleHits,
+        [obstacle.id]: true,
+      };
+      next.speed = Math.min(next.speed, CONFIG.collisionSpeed);
+      next.remaining = Math.max(
+        0,
+        next.remaining - CONFIG.obstaclePenalty,
+      );
+      next.obstacleFeedback = {
+        kind: "collision",
+        message: `OBSTACLE HIT! -${CONFIG.obstaclePenalty} SEC`,
+        expiresAt: next.elapsed + 1.2,
+      };
+    });
+
     if (next.worldY <= CONFIG.finishWorldY) {
       next.worldY = CONFIG.finishWorldY;
       next.status = "finished";
@@ -277,6 +410,8 @@
     moveToward,
     getCurrentAt,
     getGateOpening,
+    getObstaclePosition,
+    isObstacleCollision,
     createInitialState,
     startRace,
     updateRace,
