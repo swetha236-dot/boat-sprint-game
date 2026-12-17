@@ -12,6 +12,7 @@
   const timerElement = document.getElementById("timer");
   const distanceElement = document.getElementById("distance");
   const currentElement = document.getElementById("current");
+  const gatesElement = document.getElementById("gates");
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -73,6 +74,17 @@
     currentElement.textContent = current
       ? `${current.type.toUpperCase()} ${current.direction > 0 ? "→" : "←"}`
       : "CALM";
+    const clearedGates = Object.values(state.gateResults).filter(
+      (result) => result === "success",
+    ).length;
+    gatesElement.textContent = `${clearedGates}/${core.CONFIG.gates.length}`;
+
+    if (state.gateFeedback) {
+      statusText.textContent = state.gateFeedback.message;
+    } else {
+      statusText.textContent =
+        state.status === "racing" ? "Race in progress" : statusText.textContent;
+    }
   }
 
   function updateInput(key, isPressed) {
@@ -292,6 +304,96 @@
     context.fillText(label, core.CONFIG.canvasWidth / 2, y - 18);
   }
 
+  function drawGates(cameraY, timestamp) {
+    core.CONFIG.gates.forEach((gate) => {
+      const y = worldToCanvasY(gate.worldY, cameraY);
+      if (y < -40 || y > core.CONFIG.canvasHeight + 40) {
+        return;
+      }
+
+      const opening = core.getGateOpening(gate, state.elapsed);
+      const result = state.gateResults[gate.id];
+      let gateColor = "#f8fafc";
+      if (result === "success") {
+        gateColor = "#4ade80";
+      } else if (result === "missed") {
+        gateColor = "#fb7185";
+      }
+
+      context.save();
+      context.fillStyle = gateColor;
+      context.shadowColor = gateColor;
+      context.shadowBlur = result ? 18 : 8;
+      context.fillRect(
+        core.CONFIG.trackLeft,
+        y - 7,
+        opening.left - core.CONFIG.trackLeft,
+        14,
+      );
+      context.fillRect(
+        opening.right,
+        y - 7,
+        core.CONFIG.trackRight - opening.right,
+        14,
+      );
+      context.shadowBlur = 0;
+
+      context.fillStyle = "rgba(15, 23, 42, 0.82)";
+      context.fillRect(opening.left - 4, y - 14, 8, 28);
+      context.fillRect(opening.right - 4, y - 14, 8, 28);
+
+      context.strokeStyle = "rgba(255, 255, 255, 0.72)";
+      context.lineWidth = 2;
+      context.setLineDash([8, 8]);
+      context.beginPath();
+      context.moveTo(opening.left, y - 28);
+      context.lineTo(opening.left, y + 28);
+      context.moveTo(opening.right, y - 28);
+      context.lineTo(opening.right, y + 28);
+      context.stroke();
+      context.setLineDash([]);
+
+      context.fillStyle = "#f8fafc";
+      context.font = "900 14px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "alphabetic";
+      context.fillText(
+        `GATE ${gate.id.slice(-1)} · ${Math.round(gate.speed * 100)}%`,
+        core.CONFIG.canvasWidth / 2,
+        y - 22,
+      );
+      context.restore();
+    });
+  }
+
+  function drawGateFeedback(timestamp) {
+    const feedback = state.gateFeedback;
+    if (!feedback) {
+      return;
+    }
+
+    const remaining = feedback.expiresAt - state.elapsed;
+    const alpha = core.clamp(remaining / 0.35, 0, 1);
+    context.save();
+    context.globalAlpha = alpha;
+    context.fillStyle =
+      feedback.kind === "success"
+        ? "rgba(22, 101, 52, 0.92)"
+        : "rgba(153, 27, 27, 0.92)";
+    context.fillRect(
+      core.CONFIG.canvasWidth / 2 - 110,
+      52,
+      220,
+      54,
+    );
+    context.fillStyle = "#f8fafc";
+    context.font = "900 22px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(feedback.message, core.CONFIG.canvasWidth / 2, 79);
+    context.restore();
+  }
+
   function drawWake(timestamp) {
     const speedRatio = core.clamp(state.speed / core.CONFIG.baseSpeed, 0, 1.5);
     const wakeLength = 34 + speedRatio * 42;
@@ -373,8 +475,10 @@
     drawCurrentZones(cameraY, timestamp);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
     drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
+    drawGates(cameraY, timestamp);
     drawWake(timestamp);
     drawBoat(timestamp);
+    drawGateFeedback(timestamp);
   }
 
   function frame(timestamp) {

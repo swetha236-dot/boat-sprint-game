@@ -108,6 +108,57 @@ test("opposite steering can counteract a current", () => {
   assert.ok(withCounter.x > 480);
 });
 
+test("moving gate openings change position and width over time", () => {
+  const gate = core.CONFIG.gates[0];
+  const openingAtStart = core.getGateOpening(gate, 0);
+  const openingLater = core.getGateOpening(gate, 1);
+
+  assert.notEqual(openingLater.center, openingAtStart.center);
+  assert.notEqual(openingLater.width, openingAtStart.width);
+  assert.ok(
+    Math.abs(openingLater.right - openingLater.left - openingLater.width) <
+      0.000001,
+  );
+  assert.notEqual(
+    core.getGateOpening(core.CONFIG.gates[1], 1).center,
+    core.getGateOpening(core.CONFIG.gates[0], 1).center,
+  );
+});
+
+test("records a successful gate crossing inside the moving opening", () => {
+  const gate = core.CONFIG.gates[0];
+  const opening = core.getGateOpening(gate, 0.1);
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: gate.worldY + 1,
+    x: opening.center,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const crossed = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(crossed.gateResults[gate.id], "success");
+  assert.equal(crossed.gateFeedback.kind, "success");
+  assert.equal(crossed.remaining, core.CONFIG.raceTime - 0.1);
+});
+
+test("penalizes a missed gate and reports the feedback", () => {
+  const gate = core.CONFIG.gates[0];
+  const initial = {
+    ...core.startRace(core.createInitialState()),
+    worldY: gate.worldY + 1,
+    x: core.CONFIG.trackLeft + core.CONFIG.boatRadius,
+    speed: core.CONFIG.baseSpeed,
+  };
+  const crossed = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(crossed.gateResults[gate.id], "missed");
+  assert.equal(crossed.gateFeedback.kind, "missed");
+  assert.ok(
+    crossed.remaining <
+      core.CONFIG.raceTime - 0.1 - core.CONFIG.gateMissPenalty + 0.001,
+  );
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),

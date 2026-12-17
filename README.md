@@ -39,6 +39,17 @@ The river now adds:
 - Dashed orange/blue current indicators and directional arrows
 - A live current-strength HUD readout
 
+## Phase 4: Moving Gate System
+
+The race now includes:
+
+- Four horizontal moving gates with different speeds
+- Oscillating gate openings that require timing
+- Success detection for boats inside a moving opening
+- A three-second time penalty for missed gates
+- Gate clear/missed visual feedback
+- Gate state and cleared-gate HUD tracking
+
 ## Run locally
 
 Serve the repository with any static web server. For example:
