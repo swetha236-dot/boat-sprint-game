@@ -228,15 +228,263 @@
     ]),
   });
 
+  function createGate(id, worldY, center, amplitude, speed, phase, width) {
+    return Object.freeze({
+      id,
+      worldY,
+      center,
+      amplitude,
+      speed,
+      phase,
+      openingWidth: width,
+      openCloseSpeed: 2 + speed * 0.55,
+      openCloseAmplitude: Math.max(8, width * 0.07),
+    });
+  }
+
+  function createLevel(
+    id,
+    name,
+    layout,
+    description,
+    trackLeft,
+    trackRight,
+    currentMultiplier,
+    gateCount,
+    gateSpeedMultiplier,
+    centerOffset,
+    objective,
+  ) {
+    const gateWorldYs = [-1050, -2200, -3500, -4800, -5850, -6400];
+    const gates = gateWorldYs.slice(0, gateCount).map((worldY, index) =>
+      createGate(
+        `${id}-gate-${index + 1}`,
+        worldY,
+        480 + (index % 2 === 0 ? centerOffset : -centerOffset),
+        95 + index * 18,
+        (0.9 + index * 0.28) * gateSpeedMultiplier,
+        index * 1.15,
+        Math.max(120, 170 - index * 7),
+      ),
+    );
+
+    return Object.freeze({
+      id,
+      name,
+      layout,
+      description,
+      trackLeft,
+      trackRight,
+      finishWorldY: CONFIG.finishWorldY,
+      raceTime: CONFIG.raceTime + (Number(id.slice(-1)) - 1) * 2,
+      objective: Object.freeze(objective),
+      currents: Object.freeze(
+        CONFIG.currents.map((current, index) =>
+          Object.freeze({
+            ...current,
+            direction: index % 2 === 0 ? current.direction : -current.direction,
+            strength: Math.round(current.strength * currentMultiplier),
+          }),
+        ),
+      ),
+      gates: Object.freeze(gates),
+      obstacles: Object.freeze(
+        CONFIG.obstacles.map((obstacle, index) =>
+          Object.freeze({
+            ...obstacle,
+            id: `${id}-${obstacle.id}`,
+            center:
+              obstacle.center +
+              (index % 2 === 0 ? centerOffset : -centerOffset),
+          }),
+        ),
+      ),
+      checkpoints: Object.freeze(
+        CONFIG.checkpoints.map((checkpoint, index) =>
+          Object.freeze({
+            ...checkpoint,
+            id: `${id}-${checkpoint.id}`,
+            center:
+              checkpoint.center +
+              (index % 2 === 0 ? centerOffset : -centerOffset),
+          }),
+        ),
+      ),
+      coins: Object.freeze(
+        CONFIG.coins.map((coin, index) =>
+          Object.freeze({
+            ...coin,
+            id: `${id}-${coin.id}`,
+            center:
+              coin.center +
+              (index % 2 === 0 ? centerOffset : -centerOffset),
+          }),
+        ),
+      ),
+      powerUps: Object.freeze(
+        CONFIG.powerUps.map((powerUp, index) =>
+          Object.freeze({
+            ...powerUp,
+            id: `${id}-${powerUp.id}`,
+            center:
+              powerUp.center +
+              (index % 2 === 0 ? centerOffset : -centerOffset),
+          }),
+        ),
+      ),
+      rewards: Object.freeze(
+        CONFIG.rewards.map((reward, index) =>
+          Object.freeze({
+            ...reward,
+            id: `${id}-${reward.id}`,
+            center:
+              reward.center +
+              (index % 2 === 0 ? centerOffset : -centerOffset),
+          }),
+        ),
+      ),
+    });
+  }
+
+  const LEVELS = Object.freeze([
+    Object.freeze({
+      id: "level-1",
+      name: "Clear Current",
+      layout: "Wide river",
+      description: "Learn the river and clear every checkpoint.",
+      trackLeft: CONFIG.trackLeft,
+      trackRight: CONFIG.trackRight,
+      finishWorldY: CONFIG.finishWorldY,
+      raceTime: CONFIG.raceTime,
+      objective: Object.freeze({
+        type: "checkpoints",
+        target: CONFIG.checkpoints.length,
+        text: "Clear all 3 checkpoints",
+      }),
+      currents: CONFIG.currents,
+      gates: CONFIG.gates,
+      obstacles: CONFIG.obstacles,
+      checkpoints: CONFIG.checkpoints,
+      coins: CONFIG.coins,
+      powerUps: CONFIG.powerUps,
+      rewards: CONFIG.rewards,
+    }),
+    createLevel(
+      "level-2",
+      "Coin Current",
+      "Winding channel",
+      "A narrower route with stronger currents and coin collection.",
+      160,
+      800,
+      1.25,
+      4,
+      1.15,
+      70,
+      Object.freeze({ type: "coins", target: 5, text: "Collect 5 coins" }),
+    ),
+    createLevel(
+      "level-3",
+      "Gate Rush",
+      "Twin bends",
+      "Five faster gates demand precise timing.",
+      190,
+      770,
+      1.45,
+      5,
+      1.35,
+      -65,
+      Object.freeze({ type: "gates", target: 3, text: "Clear 3 gates" }),
+    ),
+    createLevel(
+      "level-4",
+      "Hazard Run",
+      "Narrow rapids",
+      "A tight river with heavy obstacles and limited collision tolerance.",
+      220,
+      740,
+      1.7,
+      5,
+      1.55,
+      95,
+      Object.freeze({ type: "hits", target: 2, text: "Take no more than 2 hits" }),
+    ),
+    createLevel(
+      "level-5",
+      "Sprint Master",
+      "Expert canyon",
+      "The fastest, tightest course with a combined objective.",
+      240,
+      720,
+      2,
+      6,
+      1.8,
+      -90,
+      Object.freeze({
+        type: "combined",
+        target: Object.freeze({ gates: 5, coins: 6 }),
+        text: "Clear 5 gates and collect 6 coins",
+      }),
+    ),
+  ]);
+
+  function getLevel(levelId) {
+    return (
+      LEVELS.find((level) => level.id === levelId) ||
+      LEVELS[0]
+    );
+  }
+
+  function isLevelUnlocked(levelId, completedLevels) {
+    const levelIndex = LEVELS.findIndex((level) => level.id === levelId);
+    if (levelIndex <= 0) {
+      return true;
+    }
+    const previousLevel = LEVELS[levelIndex - 1];
+    return (
+      Array.isArray(completedLevels) &&
+      completedLevels.includes(previousLevel.id)
+    );
+  }
+
+  function isObjectiveComplete(state, level) {
+    const objective = level.objective;
+    const clearedGates = Object.values(state.gateResults).filter(
+      (result) => result === "success",
+    ).length;
+    const collectedCoins = Object.keys(state.coinsCollected).length;
+    const hitCount = Object.keys(state.obstacleHits).length;
+
+    if (objective.type === "checkpoints") {
+      return state.checkpoints.length >= objective.target;
+    }
+    if (objective.type === "coins") {
+      return collectedCoins >= objective.target;
+    }
+    if (objective.type === "gates") {
+      return clearedGates >= objective.target;
+    }
+    if (objective.type === "hits") {
+      return hitCount <= objective.target;
+    }
+    if (objective.type === "combined") {
+      return (
+        clearedGates >= objective.target.gates &&
+        collectedCoins >= objective.target.coins
+      );
+    }
+    return true;
+  }
+
   function clamp(value, minimum, maximum) {
     return Math.min(maximum, Math.max(minimum, value));
   }
 
-  function createInitialState() {
+  function createInitialState(levelId) {
+    const level = getLevel(levelId);
     return {
       status: "ready",
       elapsed: 0,
-      remaining: CONFIG.raceTime,
+      remaining: level.raceTime,
       worldY: CONFIG.startWorldY,
       x: CONFIG.canvasWidth / 2,
       speed: CONFIG.minSpeed,
@@ -257,6 +505,7 @@
       finalScore: 0,
       scoreFeedback: null,
       rewardsCollected: {},
+      levelId: level.id,
       coinsCollected: {},
       powerUpsCollected: {},
       activePowerUps: {
@@ -268,10 +517,11 @@
     };
   }
 
-  function startRace(state) {
-    const next = createInitialState();
-    next.status = "racing";
-    return next;
+  function startRace(state, levelId) {
+    const selectedLevel = getLevel(levelId || state.levelId);
+    const selected = createInitialState(selectedLevel.id);
+    selected.status = "racing";
+    return selected;
   }
 
   function moveToward(value, target, maximumDelta) {
@@ -281,8 +531,8 @@
     return Math.max(value - maximumDelta, target);
   }
 
-  function getCurrentAt(worldY) {
-    return CONFIG.currents.find(
+  function getCurrentAt(worldY, levelId) {
+    return getLevel(levelId).currents.find(
       (current) => worldY <= current.fromY && worldY >= current.toY,
     ) || null;
   }
@@ -395,12 +645,13 @@
     return next;
   }
 
-  function isGateCollision(gate, boatX, boatWorldY, elapsed) {
+  function isGateCollision(gate, boatX, boatWorldY, elapsed, level) {
+    const activeLevel = level || getLevel("level-1");
     const opening = getGateOpening(gate, elapsed);
-    const leftWidth = opening.left - CONFIG.trackLeft;
-    const rightWidth = CONFIG.trackRight - opening.right;
-    const leftCenter = (CONFIG.trackLeft + opening.left) / 2;
-    const rightCenter = (opening.right + CONFIG.trackRight) / 2;
+    const leftWidth = opening.left - activeLevel.trackLeft;
+    const rightWidth = activeLevel.trackRight - opening.right;
+    const leftCenter = (activeLevel.trackLeft + opening.left) / 2;
+    const rightCenter = (opening.right + activeLevel.trackRight) / 2;
     const barHeight = 14;
 
     return (
@@ -426,7 +677,7 @@
   }
 
   function getCheckpointState(state, checkpointId) {
-    const index = CONFIG.checkpoints.findIndex(
+    const index = getLevel(state.levelId).checkpoints.findIndex(
       (checkpoint) => checkpoint.id === checkpointId,
     );
     return {
@@ -514,6 +765,7 @@
 
     const dt = clamp(Number(deltaSeconds) || 0, 0, 0.1);
     const next = { ...state };
+    const level = getLevel(next.levelId);
     const previousWorldY = next.worldY;
     const left = Boolean(input && input.left);
     const right = Boolean(input && input.right);
@@ -565,7 +817,7 @@
       lateralRate * dt,
     );
 
-    const current = getCurrentAt(next.worldY);
+    const current = getCurrentAt(next.worldY, next.levelId);
     const currentResistanceActive = getPowerUpStatus(
       next,
       "currentResistance",
@@ -579,8 +831,8 @@
           : 1)
       : 0;
 
-    const boundaryLeft = CONFIG.trackLeft + CONFIG.boatRadius;
-    const boundaryRight = CONFIG.trackRight - CONFIG.boatRadius;
+    const boundaryLeft = level.trackLeft + CONFIG.boatRadius;
+    const boundaryRight = level.trackRight - CONFIG.boatRadius;
     next.x = clamp(
       next.x + (next.velocityX + next.currentVelocityX) * dt,
       boundaryLeft,
@@ -605,7 +857,7 @@
 
     next.worldY -= next.speed * dt;
     next.elapsed += dt;
-    next.remaining = Math.max(0, CONFIG.raceTime - next.elapsed);
+    next.remaining = Math.max(0, level.raceTime - next.elapsed);
 
     if (next.gateFeedback && next.elapsed >= next.gateFeedback.expiresAt) {
       next.gateFeedback = null;
@@ -641,7 +893,7 @@
       next.collectibleFeedback = null;
     }
 
-    CONFIG.checkpoints.forEach((checkpoint) => {
+    level.checkpoints.forEach((checkpoint) => {
       const checkpointState = getCheckpointState(next, checkpoint.id);
       if (
         checkpointState.isComplete ||
@@ -663,7 +915,7 @@
       };
     });
 
-    CONFIG.gates.forEach((gate) => {
+    level.gates.forEach((gate) => {
       if (
         next.gateResults[gate.id] ||
         previousWorldY < gate.worldY ||
@@ -677,6 +929,7 @@
         next.x,
         next.worldY,
         next.elapsed,
+        level,
       );
       const success = !gateCollision;
 
@@ -714,7 +967,7 @@
       }
     });
 
-    CONFIG.obstacles.forEach((obstacle) => {
+    level.obstacles.forEach((obstacle) => {
       if (
         next.obstacleHits[obstacle.id] ||
         !isObstacleCollision(obstacle, next.x, next.worldY, next.elapsed)
@@ -746,7 +999,7 @@
       Object.assign(next, obstacleCollision);
     });
 
-    CONFIG.rewards.forEach((reward) => {
+    level.rewards.forEach((reward) => {
       if (
         next.rewardsCollected[reward.id] ||
         !isRewardCollected(reward, next.x, next.worldY)
@@ -765,7 +1018,7 @@
       };
     });
 
-    CONFIG.coins.forEach((coin) => {
+    level.coins.forEach((coin) => {
       if (
         next.coinsCollected[coin.id] ||
         !isCollectibleReached(coin, next.x, next.worldY)
@@ -785,7 +1038,7 @@
       };
     });
 
-    CONFIG.powerUps.forEach((powerUp) => {
+    level.powerUps.forEach((powerUp) => {
       const status = getPowerUpStatus(
         next,
         powerUp.type,
@@ -826,15 +1079,22 @@
       return next;
     }
 
-    if (next.worldY <= CONFIG.finishWorldY) {
-      if (next.checkpoints.length < CONFIG.checkpoints.length) {
-        next.worldY = CONFIG.finishWorldY;
+    if (next.worldY <= level.finishWorldY) {
+      if (next.checkpoints.length < level.checkpoints.length) {
+        next.worldY = level.finishWorldY;
         next.status = "invalid_finish";
         next.finishTime = next.elapsed;
         return next;
       }
 
-      next.worldY = CONFIG.finishWorldY;
+      if (!isObjectiveComplete(next, level)) {
+        next.worldY = level.finishWorldY;
+        next.status = "objective_failed";
+        next.finishTime = next.elapsed;
+        return next;
+      }
+
+      next.worldY = level.finishWorldY;
       next.status = "finished";
       next.finishTime = next.elapsed;
       next.finalScore = calculateFinalScore(next);
@@ -847,7 +1107,8 @@
   }
 
   function getProgress(state) {
-    const distance = CONFIG.startWorldY - CONFIG.finishWorldY;
+    const level = getLevel(state.levelId);
+    const distance = CONFIG.startWorldY - level.finishWorldY;
     return clamp(-state.worldY / distance, 0, 1);
   }
 
@@ -857,6 +1118,10 @@
 
   return {
     CONFIG,
+    LEVELS,
+    getLevel,
+    isLevelUnlocked,
+    isObjectiveComplete,
     clamp,
     moveToward,
     getCurrentAt,

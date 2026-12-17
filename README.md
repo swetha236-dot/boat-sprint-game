@@ -118,6 +118,20 @@ The race now includes:
 - Speed boost movement effects
 - Reduced current influence while resistance is active
 
+## Phase 10: Multiple Racing Levels
+
+The race now includes:
+
+- Five distinct racing levels
+- Progressive current strength and complexity
+- Different river widths and layouts
+- Level-specific obstacle and gate placements
+- More complex gates on later levels
+- Level-specific objectives
+- Sequential level unlocking
+- Completed-level persistence via localStorage
+- A level selection interface
+
 ## Run locally
 
 Serve the repository with any static web server. For example:

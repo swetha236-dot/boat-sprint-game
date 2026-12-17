@@ -507,6 +507,119 @@ test("speed boost raises the target speed and resistance reduces currents", () =
   );
 });
 
+test("creates five progressively stronger levels", () => {
+  assert.equal(core.LEVELS.length, 5);
+  assert.ok(
+    core.LEVELS[4].currents[0].strength >
+      core.LEVELS[0].currents[0].strength,
+  );
+  assert.ok(
+    core.LEVELS[4].gates.length >
+      core.LEVELS[0].gates.length,
+  );
+  assert.ok(
+    core.LEVELS[4].trackRight - core.LEVELS[4].trackLeft <
+      core.LEVELS[0].trackRight - core.LEVELS[0].trackLeft,
+  );
+});
+
+test("unlocks levels only after the previous level is completed", () => {
+  assert.equal(core.isLevelUnlocked("level-1", []), true);
+  assert.equal(core.isLevelUnlocked("level-2", []), false);
+  assert.equal(
+    core.isLevelUnlocked("level-2", ["level-1"]),
+    true,
+  );
+  assert.equal(
+    core.isLevelUnlocked("level-3", ["level-1"]),
+    false,
+  );
+});
+
+test("uses level-specific objectives", () => {
+  const coinLevel = core.getLevel("level-2");
+  const gateLevel = core.getLevel("level-3");
+  const hitLevel = core.getLevel("level-4");
+  const combinedLevel = core.getLevel("level-5");
+
+  assert.equal(
+    core.isObjectiveComplete(
+      {
+        ...core.createInitialState("level-2"),
+        coinsCollected: Object.fromEntries(
+          coinLevel.coins.slice(0, 5).map((coin) => [coin.id, true]),
+        ),
+      },
+      coinLevel,
+    ),
+    true,
+  );
+  assert.equal(
+    core.isObjectiveComplete(
+      {
+        ...core.createInitialState("level-3"),
+        gateResults: Object.fromEntries(
+          gateLevel.gates.slice(0, 3).map((gate) => [gate.id, "success"]),
+        ),
+      },
+      gateLevel,
+    ),
+    true,
+  );
+  assert.equal(
+    core.isObjectiveComplete(
+      {
+        ...core.createInitialState("level-4"),
+        obstacleHits: { "level-4-log-1": true, "level-4-rock-1": true },
+      },
+      hitLevel,
+    ),
+    true,
+  );
+  assert.equal(
+    core.isObjectiveComplete(
+      {
+        ...core.createInitialState("level-5"),
+        gateResults: Object.fromEntries(
+          combinedLevel.gates.slice(0, 5).map((gate) => [gate.id, "success"]),
+        ),
+        coinsCollected: Object.fromEntries(
+          combinedLevel.coins.slice(0, 6).map((coin) => [coin.id, true]),
+        ),
+      },
+      combinedLevel,
+    ),
+    true,
+  );
+});
+
+test("starts a race on the selected level configuration", () => {
+  const levelThree = core.startRace(
+    core.createInitialState(),
+    "level-3",
+  );
+
+  assert.equal(levelThree.levelId, "level-3");
+  assert.equal(levelThree.remaining, core.getLevel("level-3").raceTime);
+  assert.equal(levelThree.worldY, core.CONFIG.startWorldY);
+});
+
+test("fails a level when its objective is incomplete", () => {
+  const level = core.getLevel("level-2");
+  const initial = {
+    ...core.createInitialState("level-2"),
+    status: "racing",
+    worldY: level.finishWorldY + 1,
+    checkpoints: level.checkpoints.map(
+      (checkpoint) => checkpoint.id,
+    ),
+  };
+  const failed = core.updateRace(initial, {}, 0.1);
+
+  assert.equal(failed.status, "objective_failed");
+  assert.equal(failed.checkpoints.length, level.checkpoints.length);
+});
+
 test("finishes when the boat reaches the finish world position", () => {
   const almostFinished = {
     ...core.startRace(core.createInitialState()),

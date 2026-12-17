@@ -19,6 +19,8 @@
   const scoreElement = document.getElementById("score");
   const personalBestElement = document.getElementById("personal-best");
   const powerUpStatusElement = document.getElementById("power-up-status");
+  const levelObjectiveElement = document.getElementById("level-objective");
+  const levelButtons = Array.from(document.querySelectorAll("[data-level]"));
   const statusText = document.getElementById("status-text");
   const touchButtons = Array.from(document.querySelectorAll("[data-control]"));
 
@@ -34,6 +36,56 @@
   let animationFrame = 0;
   let audioContext = null;
   let personalBest = loadPersonalBest();
+  let completedLevels = loadCompletedLevels();
+  let selectedLevelId = "level-1";
+
+  function loadCompletedLevels() {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("boatSprintCompletedLevels") || "[]",
+      );
+      return Array.isArray(stored) ? stored : [];
+    } catch (error) {
+      console.warn("Could not read completed Boat Sprint levels.", error);
+      return [];
+    }
+  }
+
+  function saveCompletedLevels() {
+    try {
+      window.localStorage.setItem(
+        "boatSprintCompletedLevels",
+        JSON.stringify(completedLevels),
+      );
+    } catch (error) {
+      console.warn("Could not save completed Boat Sprint levels.", error);
+    }
+  }
+
+  function getActiveLevel() {
+    return core.getLevel(state.levelId);
+  }
+
+  function updateLevelSelector() {
+    levelButtons.forEach((button) => {
+      const levelId = button.dataset.level;
+      const level = core.getLevel(levelId);
+      const unlocked = core.isLevelUnlocked(levelId, completedLevels);
+      const complete = completedLevels.includes(levelId);
+      button.disabled = !unlocked;
+      button.classList.toggle("active", levelId === selectedLevelId);
+      button.classList.toggle("completed", complete);
+      button.textContent = complete
+        ? `${level.name} ✓`
+        : unlocked
+          ? level.name
+          : `${level.name} 🔒`;
+    });
+
+    const level = core.getLevel(selectedLevelId);
+    levelObjectiveElement.textContent =
+      `${level.layout} · ${level.objective.text}`;
+  }
 
   function loadPersonalBest() {
     try {
@@ -95,7 +147,7 @@
 
   function startRace() {
     ensureAudioContext();
-    state = core.startRace(state);
+    state = core.startRace(state, selectedLevelId);
     lastFrameTime = performance.now();
     hideOverlay();
     statusText.textContent = "Race in progress";
@@ -103,11 +155,19 @@
   }
 
   function showRaceResult() {
-    if (state.status === "invalid_finish") {
+    if (state.status === "objective_failed") {
+      setOverlay(
+        "OBJECTIVE NOT COMPLETE",
+        "Objective failed!",
+        `${core.getLevel(state.levelId).objective.text}.`,
+        "Try Again",
+      );
+      statusText.textContent = "Level objective incomplete";
+    } else if (state.status === "invalid_finish") {
       setOverlay(
         "CHECKPOINTS REQUIRED",
         "Finish invalid!",
-        `You reached the finish without all checkpoints. Cleared ${state.checkpoints.length}/${core.CONFIG.checkpoints.length}.`,
+        `You reached the finish without all checkpoints. Cleared ${state.checkpoints.length}/${getActiveLevel().checkpoints.length}.`,
         "Race Again",
       );
       statusText.textContent = "Required checkpoints missing";
@@ -120,6 +180,11 @@
       );
       statusText.textContent = "Boat wrecked";
     } else if (state.status === "finished") {
+      if (!completedLevels.includes(state.levelId)) {
+        completedLevels = [...completedLevels, state.levelId];
+        saveCompletedLevels();
+        updateLevelSelector();
+      }
       if (state.finalScore > personalBest) {
         personalBest = state.finalScore;
         savePersonalBest(personalBest);
@@ -143,23 +208,24 @@
   }
 
   function updateHud() {
+    const level = getActiveLevel();
     timerElement.textContent = core.formatTime(state.remaining);
     distanceElement.textContent = `${Math.round(core.getProgress(state) * 100)}%`;
-    const current = core.getCurrentAt(state.worldY);
+    const current = core.getCurrentAt(state.worldY, state.levelId);
     currentElement.textContent = current
       ? `${current.type.toUpperCase()} ${current.direction > 0 ? "→" : "←"}`
       : "CALM";
     const clearedGates = Object.values(state.gateResults).filter(
       (result) => result === "success",
     ).length;
-    gatesElement.textContent = `${clearedGates}/${core.CONFIG.gates.length}`;
+    gatesElement.textContent = `${clearedGates}/${level.gates.length}`;
     hitsElement.textContent = Object.keys(state.obstacleHits).length;
     healthElement.textContent =
       state.elapsed < state.recoveryUntil
         ? `${state.health}% REC`
         : `${state.health}%`;
     checkpointsElement.textContent =
-      `${state.checkpoints.length}/${core.CONFIG.checkpoints.length}`;
+      `${state.checkpoints.length}/${level.checkpoints.length}`;
     scoreElement.textContent = core.calculateFinalScore(state).toLocaleString();
     personalBestElement.textContent = personalBest.toLocaleString();
     const speedStatus = core.getPowerUpStatus(
@@ -247,6 +313,16 @@
         button.classList.add("active");
       }
 
+      levelButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          if (button.disabled) {
+            return;
+          }
+          selectedLevelId = button.dataset.level;
+          updateLevelSelector();
+        });
+      });
+
       function release(event) {
         event.preventDefault();
         input[control] = false;
@@ -267,8 +343,9 @@
   function drawRiver(cameraY) {
     const width = core.CONFIG.canvasWidth;
     const height = core.CONFIG.canvasHeight;
-    const trackLeft = core.CONFIG.trackLeft;
-    const trackRight = core.CONFIG.trackRight;
+    const level = getActiveLevel();
+    const trackLeft = level.trackLeft;
+    const trackRight = level.trackRight;
 
     context.fillStyle = "#075985";
     context.fillRect(0, 0, width, height);
@@ -328,10 +405,11 @@
   }
 
   function drawCurrentZones(cameraY, timestamp) {
-    const trackWidth = core.CONFIG.trackRight - core.CONFIG.trackLeft;
+    const level = getActiveLevel();
+    const trackWidth = level.trackRight - level.trackLeft;
     const phase = timestamp * 0.002;
 
-    core.CONFIG.currents.forEach((current) => {
+    level.currents.forEach((current) => {
       const top = worldToCanvasY(current.toY, cameraY);
       const bottom = worldToCanvasY(current.fromY, cameraY);
       const visibleTop = Math.max(-50, Math.min(core.CONFIG.canvasHeight + 50, top));
@@ -346,7 +424,7 @@
       context.fillStyle = danger
         ? "rgba(249, 115, 22, 0.16)"
         : "rgba(56, 189, 248, 0.12)";
-      context.fillRect(core.CONFIG.trackLeft, visibleTop, trackWidth, zoneHeight);
+      context.fillRect(level.trackLeft, visibleTop, trackWidth, zoneHeight);
 
       context.strokeStyle = danger
         ? "rgba(253, 186, 116, 0.78)"
@@ -354,7 +432,7 @@
       context.lineWidth = danger ? 3 : 2;
       context.setLineDash([12, 10]);
       context.strokeRect(
-        core.CONFIG.trackLeft + 8,
+        level.trackLeft + 8,
         visibleTop + 8,
         trackWidth - 16,
         Math.max(0, zoneHeight - 16),
@@ -403,7 +481,8 @@
     }
 
     context.fillStyle = color;
-    context.fillRect(core.CONFIG.trackLeft, y - 8, core.CONFIG.trackRight - core.CONFIG.trackLeft, 16);
+    const level = getActiveLevel();
+    context.fillRect(level.trackLeft, y - 8, level.trackRight - level.trackLeft, 16);
 
     context.fillStyle = "rgba(255, 255, 255, 0.9)";
     context.font = "800 18px system-ui";
@@ -412,7 +491,7 @@
   }
 
   function drawCheckpoints(cameraY, timestamp) {
-    core.CONFIG.checkpoints.forEach((checkpoint, index) => {
+    getActiveLevel().checkpoints.forEach((checkpoint, index) => {
       const y = worldToCanvasY(checkpoint.worldY, cameraY);
       if (y < -80 || y > core.CONFIG.canvasHeight + 80) {
         return;
@@ -455,7 +534,7 @@
   }
 
   function drawRewards(cameraY, timestamp) {
-    core.CONFIG.rewards.forEach((reward) => {
+    getActiveLevel().rewards.forEach((reward) => {
       if (state.rewardsCollected[reward.id]) {
         return;
       }
@@ -486,7 +565,7 @@
   }
 
   function drawCoins(cameraY, timestamp) {
-    core.CONFIG.coins.forEach((coin) => {
+    getActiveLevel().coins.forEach((coin) => {
       if (state.coinsCollected[coin.id]) {
         return;
       }
@@ -517,7 +596,7 @@
   }
 
   function drawPowerUps(cameraY, timestamp) {
-    core.CONFIG.powerUps.forEach((powerUp) => {
+    getActiveLevel().powerUps.forEach((powerUp) => {
       if (state.powerUpsCollected[powerUp.id]) {
         return;
       }
@@ -621,7 +700,7 @@
   }
 
   function drawObstacles(cameraY, timestamp) {
-    core.CONFIG.obstacles.forEach((obstacle) => {
+    getActiveLevel().obstacles.forEach((obstacle) => {
       const y = worldToCanvasY(obstacle.worldY, cameraY);
       if (y < -90 || y > core.CONFIG.canvasHeight + 90) {
         return;
@@ -766,7 +845,7 @@
   }
 
   function drawGates(cameraY, timestamp) {
-    core.CONFIG.gates.forEach((gate) => {
+    getActiveLevel().gates.forEach((gate) => {
       const y = worldToCanvasY(gate.worldY, cameraY);
       if (y < -40 || y > core.CONFIG.canvasHeight + 40) {
         return;
@@ -786,15 +865,15 @@
       context.shadowColor = gateColor;
       context.shadowBlur = result ? 18 : 8;
       context.fillRect(
-        core.CONFIG.trackLeft,
+        getActiveLevel().trackLeft,
         y - 7,
-        opening.left - core.CONFIG.trackLeft,
+        opening.left - getActiveLevel().trackLeft,
         14,
       );
       context.fillRect(
         opening.right,
         y - 7,
-        core.CONFIG.trackRight - opening.right,
+        getActiveLevel().trackRight - opening.right,
         14,
       );
       context.shadowBlur = 0;
@@ -935,7 +1014,7 @@
     drawRiver(cameraY);
     drawCurrentZones(cameraY, timestamp);
     drawRaceLine(core.CONFIG.startWorldY, cameraY, "START", "#f8fafc");
-    drawRaceLine(core.CONFIG.finishWorldY, cameraY, "FINISH", "#facc15");
+    drawRaceLine(getActiveLevel().finishWorldY, cameraY, "FINISH", "#facc15");
     drawCheckpoints(cameraY, timestamp);
     drawRewards(cameraY, timestamp);
     drawCoins(cameraY, timestamp);
@@ -971,7 +1050,8 @@
         state.status === "finished" ||
         state.status === "timeout" ||
         state.status === "wrecked" ||
-        state.status === "invalid_finish"
+        state.status === "invalid_finish" ||
+        state.status === "objective_failed"
       ) {
         showRaceResult();
       }
@@ -995,6 +1075,7 @@
   });
 
   bindTouchControls();
+  updateLevelSelector();
   updateHud();
   draw(performance.now());
   animationFrame = requestAnimationFrame(frame);

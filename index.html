@@ -66,9 +66,17 @@
 
           <div id="game-overlay" class="game-overlay">
             <div class="overlay-panel">
-              <p id="overlay-kicker" class="eyebrow">PHASE 9</p>
+              <p id="overlay-kicker" class="eyebrow">PHASE 10</p>
               <h2 id="overlay-title">Ready to race?</h2>
               <p id="overlay-text">Guide your boat down the river and reach the finish line before time runs out.</p>
+              <div id="level-selector" class="level-selector" aria-label="Race level selection">
+                <button type="button" data-level="level-1">Clear Current</button>
+                <button type="button" data-level="level-2">Coin Current</button>
+                <button type="button" data-level="level-3">Gate Rush</button>
+                <button type="button" data-level="level-4">Hazard Run</button>
+                <button type="button" data-level="level-5">Sprint Master</button>
+              </div>
+              <p id="level-objective" class="level-objective"></p>
               <button id="start-button" type="button">Start Race</button>
               <div class="control-hint">
                 <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
